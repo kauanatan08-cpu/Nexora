@@ -1,0 +1,144 @@
+package com.neh.nexora;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+
+import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/** Todos os comandos que mexem no celular ficam aqui. Os métodos devem rodar fora da thread da interface. */
+final class Tweaks {
+    static final String FORTNITE = "com.epicgames.fortnite";
+    private static final String GMS = "com.google.android.gms";
+
+    final SharedPreferences prefs;
+    private final StringBuilder log = new StringBuilder();
+
+    Tweaks(Context c) {
+        prefs = c.getSharedPreferences("nexora", Context.MODE_PRIVATE);
+    }
+
+    void clearReport() {
+        log.setLength(0);
+    }
+
+    String report() {
+        return log.toString().trim();
+    }
+
+    private Shell.Result sh(String command) {
+        Shell.Result r = Shell.run(command);
+        log.append("$ ").append(command).append('\n');
+        if (!r.out.isEmpty()) log.append(r.out).append('\n');
+        if (!r.ok()) log.append("(falhou: código ").append(r.code).append(")\n");
+        return r;
+    }
+
+    /** Guarda o valor de antes, só na primeira vez. */
+    private void remember(String key, String command) {
+        if (prefs.contains(key)) return;
+        Shell.Result r = sh(command);
+        if (r.ok()) prefs.edit().putString(key, r.out.trim()).apply();
+    }
+
+    private static String match(String text, String regex) {
+        Matcher m = Pattern.compile(regex).matcher(text);
+        return m.find() ? m.group(1) : "";
+    }
+
+    /** Tamanho físico da tela: {menor lado, maior lado}, ou null. */
+    private int[] physicalSize() {
+        String s = match(sh("wm size").out, "Physical size: (\\d+x\\d+)");
+        if (s.isEmpty()) return null;
+        String[] p = s.split("x");
+        return new int[]{Integer.parseInt(p[0]), Integer.parseInt(p[1])};
+    }
+
+    /** width = 0 mantém a resolução original; dpi = 0 calcula sozinho. */
+    boolean applyScreen(int width, int dpi) {
+        remember("old_size", "wm size | grep Override | cut -d: -f2 | tr -d ' '");
+        remember("old_density", "wm density | grep Override | cut -d: -f2 | tr -d ' '");
+        int[] phys = physicalSize();
+        String density = match(sh("wm density").out, "Physical density: (\\d+)");
+        if (phys == null || density.isEmpty()) return false;
+
+        int w = width > 0 && width < phys[0] ? width : phys[0];
+        boolean ok;
+        if (w == phys[0]) {
+            ok = sh("wm size reset").ok();
+        } else {
+            int h = Math.round(phys[1] * (w / (float) phys[0]) / 2f) * 2;
+            ok = sh("wm size " + w + "x" + h).ok();
+        }
+        if (dpi == 0 && w == phys[0]) return sh("wm density reset").ok() && ok;
+        int target = dpi > 0 ? dpi : Math.round(Integer.parseInt(density) * (w / (float) phys[0]));
+        // Trava de segurança: a tela continua com 300 a 600 dp de largura.
+        target = Math.max(w * 160 / 600, Math.min(w * 160 / 300, target));
+        return sh("wm density " + target).ok() && ok;
+    }
+
+    /** percent = 100 desliga o downscale; fps = 0 não limita. */
+    boolean applyGame(int percent, int fps) {
+        String scale = percent >= 100 ? "disable" : String.format(Locale.US, "%.2f", percent / 100f);
+        sh("am force-stop " + FORTNITE);
+        sh("cmd game reset " + FORTNITE);
+        boolean ok = sh("cmd game mode custom " + FORTNITE).ok();
+        String set = "cmd game set --downscale " + scale + (fps > 0 ? " --fps " + fps : "");
+        Shell.Result r = sh(set + " " + FORTNITE);
+        ok &= r.ok() && !r.out.toLowerCase(Locale.ROOT).contains("error")
+                && !r.out.toLowerCase(Locale.ROOT).contains("exception");
+        sh("cmd game list-configs " + FORTNITE);
+        return ok;
+    }
+
+    void cleanRam() {
+        sh("am kill-all");
+    }
+
+    boolean maxRefresh(boolean on, float max) {
+        if (!on) return restoreSetting("system", "min_refresh_rate") & restoreSetting("system", "peak_refresh_rate");
+        String v = String.format(Locale.US, "%.1f", max);
+        return putSetting("system", "min_refresh_rate", v) & putSetting("system", "peak_refresh_rate", v);
+    }
+
+    boolean noBlur(boolean on) {
+        return on ? putSetting("global", "disable_window_blur", "1") : restoreSetting("global", "disable_window_blur");
+    }
+
+    boolean disableGms(boolean on) {
+        return sh(on ? "pm disable-user --user 0 " + GMS : "pm enable " + GMS).ok();
+    }
+
+    private boolean putSetting(String space, String key, String value) {
+        remember("old_" + key, "settings get " + space + " " + key);
+        return sh("settings put " + space + " " + key + " " + value).ok();
+    }
+
+    private boolean restoreSetting(String space, String key) {
+        String old = prefs.getString("old_" + key, null);
+        if (old == null) return true;
+        boolean ok = old.equals("null") || !old.matches("[0-9.]+")
+                ? sh("settings delete " + space + " " + key).ok()
+                : sh("settings put " + space + " " + key + " " + old).ok();
+        if (ok) prefs.edit().remove("old_" + key).apply();
+        return ok;
+    }
+
+    boolean restoreAll() {
+        String size = prefs.getString("old_size", "");
+        String density = prefs.getString("old_density", "");
+        boolean ok = sh(size.matches("\\d+x\\d+") ? "wm size " + size : "wm size reset").ok();
+        ok &= sh(density.matches("\\d+") ? "wm density " + density : "wm density reset").ok();
+        ok &= sh("cmd game reset " + FORTNITE).ok();
+        ok &= restoreSetting("system", "min_refresh_rate");
+        ok &= restoreSetting("system", "peak_refresh_rate");
+        ok &= restoreSetting("global", "disable_window_blur");
+        if (prefs.getBoolean("gms", false)) ok &= disableGms(false);
+        if (ok) {
+            prefs.edit().remove("old_size").remove("old_density")
+                    .putBoolean("gms", false).putBoolean("hz", false).putBoolean("blur", false).apply();
+        }
+        return ok;
+    }
+}

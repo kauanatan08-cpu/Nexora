@@ -1,0 +1,40 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'com.neh.nexora'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'com.neh.nexora'
+        minSdk 30
+        targetSdk 35
+        // Para lançar versão nova: aumente os dois.
+        versionCode 1
+        versionName '2.0.1-beta'
+    }
+    signingConfigs {
+        // Chave de testes. Antes de publicar o app, crie outra e não deixe no repositório.
+        nexora {
+            storeFile file('nexora.keystore')
+            storePassword 'nexora-beta'
+            keyAlias 'nexora'
+            keyPassword 'nexora-beta'
+        }
+    }
+    buildTypes {
+        release {
+            signingConfig signingConfigs.nexora
+            minifyEnabled false
+        }
+    }
+    buildFeatures { aidl true; buildConfig true }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation 'dev.rikka.shizuku:api:13.1.5'
+    implementation 'dev.rikka.shizuku:provider:13.1.5'
+}
