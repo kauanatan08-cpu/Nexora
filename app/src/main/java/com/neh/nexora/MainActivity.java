@@ -6,6 +6,9 @@ import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
+import android.provider.Settings;
 import android.content.res.Configuration;
 import android.graphics.drawable.GradientDrawable;
 import android.os.BatteryManager;
@@ -30,6 +33,8 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
@@ -327,12 +332,27 @@ public class MainActivity extends Activity {
             hint.setText(PRESET_HINTS[3]);
         };
 
+        section(page, "MODO DE JOGO");
+        boolean android = tweaks.prefs.getBoolean("android_mode", false);
+        page.addView(new Ui.Chips(this, new String[]{"Meus ajustes", "Performance do Android"}, android ? 1 : 0, i -> {
+            tweaks.prefs.edit().putBoolean("android_mode", i == 1).apply();
+            rebuildHere();
+        }), lp(-1, -2, dp(10)));
+        if (android) {
+            TextView note = Ui.label(this, "Resolução interna e FPS abaixo ficam sem efeito neste modo. Nem todo jogo aceita.");
+            note.setPadding(0, dp(8), 0, 0);
+            page.addView(note);
+        }
+
         option(page, "Resolução interna", "scale", SCALES, 100, v -> v + "%", manual);
         option(page, "Limite de FPS", "fps", FPS, 0, v -> v == 0 ? "Livre" : String.valueOf(v), manual);
         option(page, "Resolução da tela", "width", WIDTHS, 0, v -> v == 0 ? "Nativa" : v + "p", manual);
         option(page, "DPI", "dpi", DPIS, 0, v -> v == 0 ? "Auto" : String.valueOf(v), manual);
 
         section(page, "EXTRAS");
+        toggle(page, "Medidor de FPS e temperatura", "Aparece por cima do jogo. Segure nele para fechar", "meter", on -> {});
+        toggle(page, "Limpeza profunda", "Fecha seus apps. Alarmes e avisos deles param até abrir de novo", "deep", on -> {});
+        toggle(page, "Desligar economia de bateria", "A economia reduz o desempenho", "nosaver", on -> {});
         toggle(page, "Limpar RAM antes de abrir", "Fecha apps em segundo plano", "clean", on -> manual.run());
         toggle(page, "Performance fixa", "Desempenho estável, se o aparelho aceitar", "fixed", on -> manual.run());
         toggle(page, "Não perturbe", "Menos interrupções na partida", "dnd", on -> {});
@@ -352,6 +372,12 @@ public class MainActivity extends Activity {
         }
 
         page.addView(Ui.button(this, mode == 0 ? "APLICAR" : "APLICAR E JOGAR", v -> applyAll()));
+        String session = tweaks.prefs.getString("session", null);
+        if (session != null) {
+            TextView last = Ui.label(this, session);
+            last.setPadding(0, dp(16), 0, 0);
+            page.addView(last);
+        }
         TextView restore = Ui.label(this, "RESTAURAR PADRÃO");
         restore.setPadding(0, dp(18), 0, dp(6));
         restore.setOnClickListener(v -> restore());
@@ -403,11 +429,21 @@ public class MainActivity extends Activity {
         int width = tweaks.prefs.getInt("width", 0), dpi = tweaks.prefs.getInt("dpi", 0);
         boolean clean = tweaks.prefs.getBoolean("clean", false);
         boolean[] extras = {true};
+        boolean android = tweaks.prefs.getBoolean("android_mode", false);
+        boolean deep = tweaks.prefs.getBoolean("deep", false);
+        boolean meter = tweaks.prefs.getBoolean("meter", false);
+        Set<String> keep = essentialApps();
+        stopService(new Intent(this, MeterService.class));
         job(() -> {
             boolean screen = tweaks.applyScreen(width, dpi);
-            boolean game = tweaks.applyGame(scale, fps);
+            boolean game = tweaks.applyGame(scale, fps, android);
             extras[0] = tweaks.applyExtras();
-            if (clean) tweaks.cleanRam();
+            if (deep) tweaks.deepClean(keep);
+            if (clean || deep) tweaks.cleanRam();
+            if (meter) {
+                extras[0] &= tweaks.allowOverlay(getPackageName());
+                SystemClock.sleep(500);
+            }
             return screen && game;
         }, ok -> {
             if (!ok) {
@@ -415,11 +451,33 @@ public class MainActivity extends Activity {
                 return;
             }
             if (!extras[0]) toast("Algum extra foi recusado. Veja o relatório.");
+            if (meter) startMeter();
             int mode = tweaks.prefs.getInt("launch", 1);
             if (mode == 1) launchGame();
             else if (mode == 2) startCountdown(tweaks.prefs.getInt("seconds", 10));
             else toast("Aplicado. Abra o Fortnite quando quiser.");
         });
+    }
+
+    private void startMeter() {
+        if (!Settings.canDrawOverlays(this)) {
+            toast("Permita \"sobrepor a outros apps\" para o Nexora ver o medidor.");
+            return;
+        }
+        tweaks.prefs.edit().remove("session").apply();
+        startForegroundService(new Intent(this, MeterService.class));
+    }
+
+    private Set<String> essentialApps() {
+        Set<String> keep = new HashSet<>();
+        keep.add(getPackageName());
+        keep.add(Tweaks.FORTNITE);
+        keep.add("com.epicgames.portal");
+        keep.add("moe.shizuku.privileged.api");
+        ResolveInfo home = getPackageManager().resolveActivity(
+                new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), PackageManager.MATCH_DEFAULT_ONLY);
+        if (home != null) keep.add(home.activityInfo.packageName);
+        return keep;
     }
 
     private void startCountdown(int seconds) {
@@ -605,6 +663,7 @@ public class MainActivity extends Activity {
 
     private void restore() {
         if (!ready()) return;
+        stopService(new Intent(this, MeterService.class));
         job(tweaks::restoreAll, ok -> {
             if (ok) {
                 toast("Padrão restaurado.");

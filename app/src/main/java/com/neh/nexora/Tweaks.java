@@ -79,10 +79,16 @@ final class Tweaks {
     }
 
     /** percent = 100 desliga o downscale; fps = 0 não limita. */
-    boolean applyGame(int percent, int fps) {
+    boolean applyGame(int percent, int fps, boolean androidPerformance) {
         String scale = percent >= 100 ? "disable" : String.format(Locale.US, "%.2f", percent / 100f);
         sh("am force-stop " + FORTNITE);
         sh("cmd game reset " + FORTNITE);
+        if (androidPerformance) {
+            // Modo do próprio Android: o fabricante/jogo decide o que muda.
+            Shell.Result p = sh("cmd game mode performance " + FORTNITE);
+            sh("cmd game list-modes " + FORTNITE);
+            return p.ok() && !p.out.toLowerCase(Locale.ROOT).contains("not supported");
+        }
         boolean ok = sh("cmd game mode custom " + FORTNITE).ok();
         String set = "cmd game set --downscale " + scale + (fps > 0 ? " --fps " + fps : "");
         Shell.Result r = sh(set + " " + FORTNITE);
@@ -102,6 +108,8 @@ final class Tweaks {
         ok &= doNotDisturb(prefs.getBoolean("dnd", false));
         ok &= noScans(prefs.getBoolean("scans", false));
         ok &= noAnimations(prefs.getBoolean("anim", false));
+        ok &= prefs.getBoolean("nosaver", false)
+                ? putSetting("global", "low_power", "0") : restoreSetting("global", "low_power");
         if (prefs.getBoolean("aot", false)) {
             ok &= sh("cmd package compile -m speed -f " + FORTNITE).out.contains("Success");
         }
@@ -155,6 +163,24 @@ final class Tweaks {
         return ok;
     }
 
+    /** Fecha à força os apps instalados por você, menos os essenciais. */
+    void deepClean(java.util.Set<String> keep) {
+        String keyboard = sh("settings get secure default_input_method").out.split("/")[0].trim();
+        String access = sh("settings get secure enabled_accessibility_services").out;
+        Shell.Result list = sh("pm list packages -3");
+        if (!list.ok()) return;
+        for (String line : list.out.split("\n")) {
+            String name = line.replace("package:", "").trim();
+            if (!name.matches("[A-Za-z0-9_.]+") || keep.contains(name) || name.equals(keyboard)
+                    || access.contains(name + "/")) continue;
+            Shell.run("am force-stop " + name);
+        }
+    }
+
+    boolean allowOverlay(String pkg) {
+        return sh("appops set " + pkg + " SYSTEM_ALERT_WINDOW allow").ok();
+    }
+
     void cleanRam() {
         sh("am kill-all");
     }
@@ -202,6 +228,7 @@ final class Tweaks {
         ok &= doNotDisturb(false);
         ok &= noScans(false);
         ok &= noAnimations(false);
+        ok &= restoreSetting("global", "low_power");
         if (prefs.getBoolean("gms", false)) ok &= disableGms(false);
         if (ok) {
             prefs.edit().remove("old_size").remove("old_density")

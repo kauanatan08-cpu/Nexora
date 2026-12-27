@@ -3,7 +3,15 @@
 
     <uses-permission android:name="moe.shizuku.manager.permission.API_V23"/>
 
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>
+
     <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN"/>
+            <category android:name="android.intent.category.HOME"/>
+        </intent>
         <package android:name="com.epicgames.fortnite"/>
         <package android:name="moe.shizuku.privileged.api"/>
     </queries>
@@ -24,6 +32,15 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+
+        <service
+            android:name=".MeterService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Medidor de FPS sobre o jogo, ligado pelo usuário"/>
+        </service>
 
         <provider
             android:name="rikka.shizuku.ShizukuProvider"
