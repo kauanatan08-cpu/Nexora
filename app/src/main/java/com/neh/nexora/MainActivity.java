@@ -6,6 +6,8 @@ import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
+import android.content.res.ColorStateList;
+import android.graphics.Color;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.provider.Settings;
@@ -46,6 +48,7 @@ import java.util.function.Supplier;
 import rikka.shizuku.Shizuku;
 
 public class MainActivity extends Activity {
+    private static final int PICK = 7;
     private static final String[] TABS = {"Início", "Jogo", "Celular", "Ajustes"};
     private static final int[] SCALES = {30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90, 100};
     private static final int[] FPS = {0, 30, 40, 45, 60, 90, 120};
@@ -150,24 +153,23 @@ public class MainActivity extends Activity {
     }
 
     private void build() {
+        getWindow().setDecorFitsSystemWindows(false);
+        android.graphics.Rect screen = getWindowManager().getMaximumWindowMetrics().getBounds();
+        Wall.load(this, screen.width(), screen.height(),
+                tweaks.prefs.getInt("theme", 0), tweaks.prefs.getInt("frost", 1));
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        GradientDrawable bg = new GradientDrawable();
-        bg.setGradientType(GradientDrawable.RADIAL_GRADIENT);
-        bg.setColors(new int[]{0xFF2A0F57, 0xFF0B0516, 0xFF05030A});
-        bg.setGradientCenter(.5f, .22f);
-        bg.setGradientRadius(getResources().getDisplayMetrics().heightPixels * .55f);
-        root.setBackground(bg);
+        root.setBackground(Wall.background());
         root.setOnApplyWindowInsetsListener((v, insets) -> {
             android.graphics.Insets i = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
-            v.setPadding(dp(26) + i.left, dp(14) + i.top, dp(26) + i.right, dp(12) + i.bottom);
+            v.setPadding(dp(18) + i.left, dp(12) + i.top, dp(18) + i.right, dp(10) + i.bottom);
             return WindowInsets.CONSUMED;
         });
 
         // Topo
         FrameLayout top = new FrameLayout(this);
         ImageView logo = new ImageView(this);
-        logo.setImageResource(R.mipmap.logo);
+        logo.setImageBitmap(themedLogo());
         top.addView(logo, new FrameLayout.LayoutParams(dp(42), dp(42), Gravity.CENTER_VERTICAL));
         top.addView(Ui.text(this, "NEXORA", 14, Ui.TEXT, 500, .65f),
                 new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
@@ -184,24 +186,28 @@ public class MainActivity extends Activity {
         scroll.addView(page);
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
 
-        // Menu de baixo
-        LinearLayout nav = new LinearLayout(this);
+        // Menu de baixo, em vidro
+        Glass nav = new Glass(this, 32);
+        nav.setOrientation(LinearLayout.HORIZONTAL);
+        nav.setPadding(dp(6), dp(6), dp(6), dp(6));
         for (int i = 0; i < TABS.length; i++) {
             final int index = i;
-            LinearLayout item = new LinearLayout(this);
-            item.setOrientation(LinearLayout.VERTICAL);
+            TextView item = Ui.text(this, TABS[i], 12, i == tab ? Ui.TEXT : Ui.MUTED, i == tab ? 700 : 600, 0);
             item.setGravity(Gravity.CENTER);
-            View mark = new View(this);
-            mark.setBackgroundColor(i == tab ? Ui.MAIN : 0);
-            item.addView(mark, lp(dp(30), dp(2), 0));
-            item.addView(Ui.text(this, TABS[i], 12, i == tab ? Ui.TEXT : 0xFF6F657F, 600, 0), lp(-2, -2, dp(9)));
+            if (i == tab) {
+                GradientDrawable pill = new GradientDrawable();
+                pill.setColor((Ui.MAIN & 0x00FFFFFF) | 0x99000000);
+                pill.setCornerRadius(dp(26));
+                pill.setStroke(dp(1), 0x66FFFFFF);
+                item.setBackground(pill);
+            }
             item.setOnClickListener(v -> {
                 if (tab != index) {
                     tab = index;
                     build();
                 }
             });
-            nav.addView(item, new LinearLayout.LayoutParams(0, dp(48), 1));
+            nav.addView(item, new LinearLayout.LayoutParams(0, dp(44), 1));
         }
         root.addView(nav);
 
@@ -219,6 +225,31 @@ public class MainActivity extends Activity {
         page.setAlpha(0);
         page.animate().alpha(1).setDuration(220).start();
         refresh.run();
+    }
+
+    /** Grupo de itens dentro de um cartão de vidro. */
+    private LinearLayout card(LinearLayout page) {
+        Glass g = new Glass(this, 28);
+        g.setPadding(dp(18), dp(6), dp(18), dp(8));
+        page.addView(g, lp(-1, -2, dp(14)));
+        return g;
+    }
+
+    private android.graphics.Bitmap themedLogo() {
+        android.graphics.Bitmap b = android.graphics.BitmapFactory.decodeResource(getResources(), R.mipmap.logo)
+                .copy(android.graphics.Bitmap.Config.ARGB_8888, true);
+        float[] hsv = new float[3];
+        for (int y = 0; y < b.getHeight(); y++) {
+            for (int x = 0; x < b.getWidth(); x++) {
+                int p = b.getPixel(x, y);
+                if (Color.alpha(p) == 0) continue;
+                Color.colorToHSV(p, hsv);
+                hsv[0] = Theme.hue;
+                hsv[1] *= Theme.saturation;
+                b.setPixel(x, y, Color.HSVToColor(Color.alpha(p), hsv));
+            }
+        }
+        return b;
     }
 
     private void title(LinearLayout page, String name, String sub) {
@@ -248,6 +279,9 @@ public class MainActivity extends Activity {
 
     private void home(LinearLayout page) {
         FrameLayout center = new FrameLayout(this);
+        Glass lens = new Glass(this, 130);
+        FrameLayout.LayoutParams lensSize = new FrameLayout.LayoutParams(dp(222), dp(222), Gravity.CENTER);
+        center.addView(lens, lensSize);
         Ui.Ring ring = new Ui.Ring(this);
         center.addView(ring, new FrameLayout.LayoutParams(-1, -2));
         LinearLayout inside = new LinearLayout(this);
@@ -261,14 +295,12 @@ public class MainActivity extends Activity {
         center.addView(inside, new FrameLayout.LayoutParams(-1, -1));
         page.addView(center, lp(dp(250), dp(250), dp(26)));
 
-        page.addView(Ui.line(this));
-        ((LinearLayout.LayoutParams) page.getChildAt(page.getChildCount() - 1).getLayoutParams()).topMargin = dp(28);
+        LinearLayout stats = card(page);
         LinearLayout row = new LinearLayout(this);
         TextView temp = stat(row, "TEMP.");
         TextView battery = stat(row, "BATERIA");
         TextView hz = stat(row, "HZ");
-        page.addView(row);
-        page.addView(Ui.line(this));
+        stats.addView(row);
 
         page.addView(Ui.button(this, "OTIMIZAR", v -> {
             float before = memory().availMem / 1e9f;
@@ -344,22 +376,24 @@ public class MainActivity extends Activity {
             page.addView(note);
         }
 
-        option(page, "Resolução interna", "scale", SCALES, 100, v -> v + "%", manual);
-        option(page, "Limite de FPS", "fps", FPS, 0, v -> v == 0 ? "Livre" : String.valueOf(v), manual);
-        option(page, "Resolução da tela", "width", WIDTHS, 0, v -> v == 0 ? "Nativa" : v + "p", manual);
-        option(page, "DPI", "dpi", DPIS, 0, v -> v == 0 ? "Auto" : String.valueOf(v), manual);
+        LinearLayout tune = card(page);
+        option(tune, "Resolução interna", "scale", SCALES, 100, v -> v + "%", manual);
+        option(tune, "Limite de FPS", "fps", FPS, 0, v -> v == 0 ? "Livre" : String.valueOf(v), manual);
+        option(tune, "Resolução da tela", "width", WIDTHS, 0, v -> v == 0 ? "Nativa" : v + "p", manual);
+        option(tune, "DPI", "dpi", DPIS, 0, v -> v == 0 ? "Auto" : String.valueOf(v), manual);
 
         section(page, "EXTRAS");
-        toggle(page, "Medidor de FPS e temperatura", "Aparece por cima do jogo. Segure nele para fechar", "meter", on -> {});
-        toggle(page, "Limpeza profunda", "Fecha seus apps. Alarmes e avisos deles param até abrir de novo", "deep", on -> {});
-        toggle(page, "Desligar economia de bateria", "A economia reduz o desempenho", "nosaver", on -> {});
-        toggle(page, "Limpar RAM antes de abrir", "Fecha apps em segundo plano", "clean", on -> manual.run());
-        toggle(page, "Performance fixa", "Desempenho estável, se o aparelho aceitar", "fixed", on -> manual.run());
-        toggle(page, "Não perturbe", "Menos interrupções na partida", "dnd", on -> {});
-        toggle(page, "Pausar buscas de Wi-Fi e Bluetooth", "Pode ajudar a evitar picos de ping", "scans", on -> {});
-        toggle(page, "Brilho reduzido", "Metade do brilho: menos calor", "dim", on -> {});
-        toggle(page, "Desligar animações do sistema", "Deixa o celular mais ágil fora do jogo", "anim", on -> {});
-        toggle(page, "Compilação AOT", "O jogo pode abrir mais rápido. Demora ao aplicar", "aot", on -> {});
+        LinearLayout extra = card(page);
+        toggle(extra, "Medidor de FPS e temperatura", "Aparece por cima do jogo. Segure nele para fechar", "meter", on -> {});
+        toggle(extra, "Limpeza profunda", "Fecha seus apps. Alarmes e avisos deles param até abrir de novo", "deep", on -> {});
+        toggle(extra, "Desligar economia de bateria", "A economia reduz o desempenho", "nosaver", on -> {});
+        toggle(extra, "Limpar RAM antes de abrir", "Fecha apps em segundo plano", "clean", on -> manual.run());
+        toggle(extra, "Performance fixa", "Desempenho estável, se o aparelho aceitar", "fixed", on -> manual.run());
+        toggle(extra, "Não perturbe", "Menos interrupções na partida", "dnd", on -> {});
+        toggle(extra, "Pausar buscas de Wi-Fi e Bluetooth", "Pode ajudar a evitar picos de ping", "scans", on -> {});
+        toggle(extra, "Brilho reduzido", "Metade do brilho: menos calor", "dim", on -> {});
+        toggle(extra, "Desligar animações do sistema", "Deixa o celular mais ágil fora do jogo", "anim", on -> {});
+        toggle(extra, "Compilação AOT", "O jogo pode abrir mais rápido. Demora ao aplicar", "aot", on -> {});
 
         section(page, "ABRIR O FORTNITE");
         int mode = tweaks.prefs.getInt("launch", 1);
@@ -540,6 +574,9 @@ public class MainActivity extends Activity {
         if (hint != null) texts.addView(Ui.text(this, hint, 12, Ui.MUTED, 500, 0));
         row.addView(texts, new LinearLayout.LayoutParams(0, -2, 1));
         Switch s = new Switch(this);
+        int[][] states = {{android.R.attr.state_checked}, {}};
+        s.setThumbTintList(new ColorStateList(states, new int[]{Color.WHITE, 0xFFD5D0DD}));
+        s.setTrackTintList(new ColorStateList(states, new int[]{Ui.MAIN, 0x55FFFFFF}));
         s.setChecked(tweaks.prefs.getBoolean(key, false));
         s.setOnCheckedChangeListener((b, on) -> {
             if (!b.isPressed()) return;
@@ -558,27 +595,28 @@ public class MainActivity extends Activity {
         title(page, "Celular", "DADOS REAIS DO APARELHO");
         List<Supplier<String>> sources = new ArrayList<>();
         List<TextView> views = new ArrayList<>();
-        info(page, sources, views, "Modelo", () -> Build.MANUFACTURER + " " + Build.MODEL);
-        info(page, sources, views, "Android", () -> Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + ")");
-        info(page, sources, views, "Processador", () -> Build.VERSION.SDK_INT >= 31 ? Build.SOC_MODEL : Build.HARDWARE);
-        info(page, sources, views, "Núcleos", () -> String.valueOf(Runtime.getRuntime().availableProcessors()));
-        info(page, sources, views, "Tela em uso", () -> {
+        LinearLayout box = card(page);
+        info(box, sources, views, "Modelo", () -> Build.MANUFACTURER + " " + Build.MODEL);
+        info(box, sources, views, "Android", () -> Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + ")");
+        info(box, sources, views, "Processador", () -> Build.VERSION.SDK_INT >= 31 ? Build.SOC_MODEL : Build.HARDWARE);
+        info(box, sources, views, "Núcleos", () -> String.valueOf(Runtime.getRuntime().availableProcessors()));
+        info(box, sources, views, "Tela em uso", () -> {
             android.graphics.Rect r = getWindowManager().getMaximumWindowMetrics().getBounds();
             return r.width() + " × " + r.height();
         });
-        info(page, sources, views, "DPI", () -> String.valueOf(getResources().getConfiguration().densityDpi));
-        info(page, sources, views, "Taxa de atualização", () -> Math.round(display().getRefreshRate()) + " Hz");
-        info(page, sources, views, "RAM livre", () -> gb(memory().availMem) + " de " + gb(memory().totalMem));
-        info(page, sources, views, "Armazenamento livre", () -> {
+        info(box, sources, views, "DPI", () -> String.valueOf(getResources().getConfiguration().densityDpi));
+        info(box, sources, views, "Taxa de atualização", () -> Math.round(display().getRefreshRate()) + " Hz");
+        info(box, sources, views, "RAM livre", () -> gb(memory().availMem) + " de " + gb(memory().totalMem));
+        info(box, sources, views, "Armazenamento livre", () -> {
             StatFs s = new StatFs(Environment.getDataDirectory().getPath());
             return gb(s.getAvailableBytes()) + " de " + gb(s.getTotalBytes());
         });
-        info(page, sources, views, "Bateria", () -> batteryPercent() + "%");
-        info(page, sources, views, "Temperatura da bateria",
+        info(box, sources, views, "Bateria", () -> batteryPercent() + "%");
+        info(box, sources, views, "Temperatura da bateria",
                 () -> String.format(new Locale("pt", "BR"), "%.1f °C", battery(BatteryManager.EXTRA_TEMPERATURE) / 10f));
-        info(page, sources, views, "Tensão da bateria",
+        info(box, sources, views, "Tensão da bateria",
                 () -> String.format(new Locale("pt", "BR"), "%.2f V", battery(BatteryManager.EXTRA_VOLTAGE) / 1000f));
-        info(page, sources, views, "Ligado há", () -> {
+        info(box, sources, views, "Ligado há", () -> {
             long min = SystemClock.elapsedRealtime() / 60000;
             return (min / 60) + " h " + (min % 60) + " min";
         });
@@ -606,16 +644,19 @@ public class MainActivity extends Activity {
     // ---------------------------------------------------------------- Ajustes
 
     private void settings(LinearLayout page) {
-        title(page, "Ajustes", "SISTEMA");
-        toggle(page, "Taxa de atualização máxima", "Gasta mais bateria", "hz", on -> {
+        title(page, "Ajustes", "APARÊNCIA");
+        appearance(card(page));
+        section(page, "SISTEMA");
+        LinearLayout sys = card(page);
+        toggle(sys, "Taxa de atualização máxima", "Gasta mais bateria", "hz", on -> {
             float max = 60;
             for (Display.Mode m : display().getSupportedModes()) max = Math.max(max, m.getRefreshRate());
             float rate = max;
             system("hz", on, () -> tweaks.maxRefresh(on, rate));
         });
-        toggle(page, "Desligar desfoque do sistema", "Alivia um pouco a GPU", "blur",
+        toggle(sys, "Desligar desfoque do sistema", "Alivia um pouco a GPU", "blur",
                 on -> system("blur", on, () -> tweaks.noBlur(on)));
-        toggle(page, "Desativar Google Play Services",
+        toggle(sys, "Desativar Google Play Services",
                 "CUIDADO: a maioria dos apps do Google para. Ligue o Não Perturbe.", "gms", on -> {
                     if (!on) {
                         system("gms", false, () -> tweaks.disableGms(false));
@@ -633,6 +674,69 @@ public class MainActivity extends Activity {
         TextView credits = Ui.label(this, "Nexora " + BuildConfig.VERSION_NAME + "\ncriado por neh\nKauan Natan");
         credits.setPadding(0, dp(26), 0, 0);
         page.addView(credits);
+    }
+
+    private void appearance(LinearLayout box) {
+        box.addView(Ui.text(this, "Papel de parede", 15, Ui.TEXT, 500, 0), lp(-1, -2, dp(10)));
+        box.addView(new Ui.Chips(this, new String[]{"Escolher da galeria", "Remover"},
+                Wall.custom(this) ? 0 : 1, i -> {
+            if (i == 0) {
+                startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                        .addCategory(Intent.CATEGORY_OPENABLE).setType("image/*"), PICK);
+            } else {
+                Wall.remove(this);
+                rebuildHere();
+            }
+        }), lp(-1, -2, dp(10)));
+
+        box.addView(Ui.text(this, "Cor do tema", 15, Ui.TEXT, 500, 0), lp(-1, -2, dp(18)));
+        int chosen = tweaks.prefs.getInt("theme", 0);
+        LinearLayout colors = new LinearLayout(this);
+        for (int i = 0; i < Theme.NAMES.length; i++) {
+            final int index = i;
+            TextView dot = Ui.text(this, i == 0 ? "A" : "", 13, Ui.TEXT, 800, 0);
+            dot.setGravity(Gravity.CENTER);
+            GradientDrawable circle = new GradientDrawable();
+            circle.setShape(GradientDrawable.OVAL);
+            circle.setColor(i == 0 ? Ui.MAIN : Theme.swatch(i));
+            circle.setStroke(dp(i == chosen ? 3 : 1), i == chosen ? Color.WHITE : 0x55FFFFFF);
+            dot.setBackground(circle);
+            dot.setContentDescription(Theme.NAMES[i]);
+            dot.setOnClickListener(v -> {
+                tweaks.prefs.edit().putInt("theme", index).apply();
+                rebuildHere();
+            });
+            FrameLayout cell = new FrameLayout(this);
+            cell.addView(dot, new FrameLayout.LayoutParams(dp(32), dp(32), Gravity.CENTER));
+            colors.addView(cell, new LinearLayout.LayoutParams(0, dp(40), 1));
+        }
+        box.addView(colors, lp(-1, -2, dp(8)));
+        TextView note = Ui.label(this, chosen == 0 ? "Automático: segue a cor do papel de parede" : Theme.NAMES[chosen]);
+        box.addView(note, lp(-1, -2, dp(4)));
+
+        box.addView(Ui.text(this, "Vidro", 15, Ui.TEXT, 500, 0), lp(-1, -2, dp(18)));
+        box.addView(new Ui.Chips(this, new String[]{"Cristal", "Suave", "Fosco"},
+                tweaks.prefs.getInt("frost", 1), i -> {
+            tweaks.prefs.edit().putInt("frost", i).apply();
+            rebuildHere();
+        }), lp(-1, -2, dp(10)));
+        box.addView(new View(this), lp(-1, dp(10), 0));
+    }
+
+    @Override
+    protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request != PICK || result != RESULT_OK || data == null || data.getData() == null) return;
+        android.net.Uri uri = data.getData();
+        job(() -> Wall.save(this, uri), ok -> {
+            if (ok) {
+                // Foto nova volta para a cor automática.
+                tweaks.prefs.edit().putInt("theme", 0).apply();
+                build();
+            } else {
+                toast("Não consegui abrir essa imagem.");
+            }
+        });
     }
 
     private void revert(String key, boolean was) {
@@ -682,7 +786,7 @@ public class MainActivity extends Activity {
         }
         busy = true;
         tweaks.clearReport();
-        toast("Aplicando…");
+        toast("Um instante…");
         worker.execute(() -> {
             boolean ok;
             try {

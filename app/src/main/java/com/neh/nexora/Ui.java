@@ -20,8 +20,9 @@ import java.util.function.IntConsumer;
 
 /** Cores, textos e os componentes visuais. Para mudar a cara do app, comece por aqui. */
 final class Ui {
-    static final int TEXT = 0xFFF4F0FA, MUTED = 0xFF8D829F, LINE = 0x14FFFFFF;
-    static final int LIGHT = 0xFFC066FF, MAIN = 0xFF8A32FC, DEEP = 0xFF4512B0;
+    static final int TEXT = 0xFFF4F0FA, MUTED = 0xFFC3BCD0, LINE = 0x1FFFFFFF;
+    /** Mudam com o tema (veja Theme.java). */
+    static int LIGHT = 0xFFC066FF, MAIN = 0xFF8A32FC, DEEP = 0xFF4512B0;
 
     static int dp(Context c, float v) {
         return Math.round(v * c.getResources().getDisplayMetrics().density);
@@ -60,6 +61,7 @@ final class Ui {
         t.setGravity(Gravity.CENTER);
         GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{LIGHT, MAIN, DEEP});
         g.setCornerRadius(dp(c, 30));
+        g.setStroke(dp(c, 1), 0x66FFFFFF);
         t.setBackground(g);
         t.setOnClickListener(click);
         t.setOnTouchListener((v, e) -> {
@@ -137,14 +139,14 @@ final class Ui {
             paint.setStrokeWidth(stroke);
             paint.setStrokeCap(Paint.Cap.ROUND);
             paint.setShader(null);
-            paint.setColor(0xFF1D1430);
+            paint.setColor(0x26FFFFFF);
             canvas.drawArc(box, 0, 360, false, paint);
             canvas.save();
             canvas.rotate(120, w / 2, w / 2);
             paint.setColor(0xFFFFFFFF);
             paint.setShader(new SweepGradient(w / 2, w / 2, new int[]{DEEP, MAIN, LIGHT, DEEP},
                     new float[]{0f, .45f, .9f, 1f}));
-            paint.setShadowLayer(dp(getContext(), 12), 0, 0, 0xAA8A32FC);
+            paint.setShadowLayer(dp(getContext(), 12), 0, 0, (MAIN & 0x00FFFFFF) | 0xAA000000);
             canvas.drawArc(box, 0, 360 * value, false, paint);
             paint.clearShadowLayer();
             canvas.restore();
