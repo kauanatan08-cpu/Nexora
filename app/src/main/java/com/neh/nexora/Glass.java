@@ -43,6 +43,7 @@ class Glass extends LinearLayout {
             + "  return half4(col, 1.0) * clamp(0.5 - d, 0.0, 1.0);"
             + "}";
 
+    private static boolean broken;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final float corner;
     private final int[] place = new int[2];
@@ -81,8 +82,17 @@ class Glass extends LinearLayout {
         }
         getLocationInWindow(place);
         float w = getWidth(), h = getHeight(), r = Math.min(corner, Math.min(w, h) / 2);
-        if (Build.VERSION.SDK_INT >= 33 && canvas.isHardwareAccelerated()) {
-            if (lens == null) lens = new RuntimeShader(LENS);
+        if (Build.VERSION.SDK_INT >= 33 && canvas.isHardwareAccelerated() && !broken) {
+            if (lens == null) {
+                try {
+                    lens = new RuntimeShader(LENS);
+                } catch (RuntimeException e) {
+                    // Se a placa não aceitar o efeito, o cartão fica liso em vez de o app fechar.
+                    broken = true;
+                    invalidate();
+                    return;
+                }
+            }
             lens.setInputShader("bg", source);
             lens.setFloatUniform("origin", place[0], place[1]);
             lens.setFloatUniform("size", w, h);
