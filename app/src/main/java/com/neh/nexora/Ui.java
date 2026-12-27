@@ -75,6 +75,40 @@ final class Ui {
         return t;
     }
 
+    /** Fileira de opções; só uma fica marcada. */
+    static final class Chips extends LinearLayout {
+        private int selected;
+
+        Chips(Context c, String[] names, int start, IntConsumer change) {
+            super(c);
+            selected = start;
+            for (int i = 0; i < names.length; i++) {
+                final int index = i;
+                TextView t = text(c, names[i], 11, TEXT, 600, 0);
+                t.setGravity(Gravity.CENTER);
+                t.setSingleLine(true);
+                t.setOnClickListener(v -> {
+                    select(index);
+                    change.accept(index);
+                });
+                LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, dp(c, 40), 1);
+                if (i > 0) p.leftMargin = dp(c, 6);
+                addView(t, p);
+            }
+            select(start);
+        }
+
+        void select(int index) {
+            selected = index;
+            for (int i = 0; i < getChildCount(); i++) {
+                GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                        i == selected ? new int[]{MAIN, DEEP} : new int[]{LINE, LINE});
+                g.setCornerRadius(dp(getContext(), 20));
+                getChildAt(i).setBackground(g);
+            }
+        }
+    }
+
     /** Anel da tela inicial. */
     static final class Ring extends View {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);

@@ -92,6 +92,69 @@ final class Tweaks {
         return ok;
     }
 
+    /**
+     * Aplica ou desfaz cada extra conforme a chave ligada nas preferências.
+     * Devolve false se o celular recusar algum.
+     */
+    boolean applyExtras() {
+        boolean ok = fixedPerformance(prefs.getBoolean("fixed", false));
+        ok &= dim(prefs.getBoolean("dim", false));
+        ok &= doNotDisturb(prefs.getBoolean("dnd", false));
+        ok &= noScans(prefs.getBoolean("scans", false));
+        ok &= noAnimations(prefs.getBoolean("anim", false));
+        if (prefs.getBoolean("aot", false)) {
+            ok &= sh("cmd package compile -m speed -f " + FORTNITE).out.contains("Success");
+        }
+        return ok;
+    }
+
+    private boolean fixedPerformance(boolean on) {
+        if (!on && !prefs.getBoolean("fixed_on", false)) return true;
+        boolean ok = sh("cmd power set-fixed-performance-mode-enabled " + on).ok();
+        if (ok) prefs.edit().putBoolean("fixed_on", on).apply();
+        return ok;
+    }
+
+    private boolean dim(boolean on) {
+        if (!on) {
+            return restoreSetting("system", "screen_brightness")
+                    & restoreSetting("system", "screen_brightness_mode");
+        }
+        boolean ok = putSetting("system", "screen_brightness_mode", "0");
+        remember("old_screen_brightness", "settings get system screen_brightness");
+        String old = prefs.getString("old_screen_brightness", "");
+        // Metade do brilho que estava antes (sempre a partir do original).
+        if (!old.matches("\\d+")) return false;
+        return sh("settings put system screen_brightness " + Math.max(8, Integer.parseInt(old) / 2)).ok() && ok;
+    }
+
+    private boolean doNotDisturb(boolean on) {
+        if (on) {
+            remember("old_zen", "settings get global zen_mode");
+            return sh("cmd notification set_dnd priority").ok();
+        }
+        String old = prefs.getString("old_zen", null);
+        if (old == null) return true;
+        String mode = old.equals("1") ? "priority" : old.equals("2") ? "none" : old.equals("3") ? "alarms" : "off";
+        boolean ok = sh("cmd notification set_dnd " + mode).ok();
+        if (ok) prefs.edit().remove("old_zen").apply();
+        return ok;
+    }
+
+    private boolean noScans(boolean on) {
+        String[] keys = {"wifi_scan_always_enabled", "ble_scan_always_enabled"};
+        boolean ok = true;
+        for (String k : keys) ok &= on ? putSetting("global", k, "0") : restoreSetting("global", k);
+        return ok;
+    }
+
+    private boolean noAnimations(boolean on) {
+        String[] keys = {"window_animation_scale", "transition_animation_scale", "animator_duration_scale"};
+        boolean ok = true;
+        for (String k : keys) ok &= on ? putSetting("global", k, "0") : restoreSetting("global", k);
+        return ok;
+    }
+
     void cleanRam() {
         sh("am kill-all");
     }
@@ -134,6 +197,11 @@ final class Tweaks {
         ok &= restoreSetting("system", "min_refresh_rate");
         ok &= restoreSetting("system", "peak_refresh_rate");
         ok &= restoreSetting("global", "disable_window_blur");
+        ok &= fixedPerformance(false);
+        ok &= dim(false);
+        ok &= doNotDisturb(false);
+        ok &= noScans(false);
+        ok &= noAnimations(false);
         if (prefs.getBoolean("gms", false)) ok &= disableGms(false);
         if (ok) {
             prefs.edit().remove("old_size").remove("old_density")

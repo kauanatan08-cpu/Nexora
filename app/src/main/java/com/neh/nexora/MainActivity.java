@@ -5,6 +5,7 @@ import android.app.ActivityManager;
 import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.graphics.drawable.GradientDrawable;
 import android.os.BatteryManager;
@@ -43,7 +44,17 @@ public class MainActivity extends Activity {
     private static final String[] TABS = {"Início", "Jogo", "Celular", "Ajustes"};
     private static final int[] SCALES = {30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90, 100};
     private static final int[] FPS = {0, 30, 40, 45, 60, 90, 120};
-    private static final int[] WIDTHS = {540, 720, 900, 0};
+    private static final int[] WIDTHS = {540, 600, 720, 900, 0};
+    private static final int[] SECONDS = {3, 5, 10, 15, 20, 30};
+
+    // Presets: os mesmos valores de resolução, downscale e FPS do app antigo.
+    private static final String[] PRESET_IDS = {"recommended", "performance", "balanced", "custom"};
+    private static final String[] PRESET_NAMES = {"Recomendado", "Performance", "Equilíbrio", "Manual"};
+    private static final String[] PRESET_HINTS = {
+            "600p · 30 FPS · resolução interna 30%",
+            "540p · 60 FPS · resolução interna 40% · performance fixa",
+            "720p · 30 FPS · resolução interna 50%",
+            "Personalizado: ajuste cada detalhe."};
     private static final int[] DPIS = {0, 240, 280, 320, 360, 400, 440, 480};
 
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -51,6 +62,9 @@ public class MainActivity extends Activity {
     private Tweaks tweaks;
     private int tab;
     private boolean busy;
+    private ScrollView scroller;
+    private AlertDialog countdown;
+    private Runnable countStep;
     private Runnable refresh = () -> {};
     private final Runnable tick = new Runnable() {
         @Override
@@ -93,6 +107,7 @@ public class MainActivity extends Activity {
     protected void onPause() {
         super.onPause();
         main.removeCallbacks(tick);
+        stopCountdown();
     }
 
     @Override
@@ -156,6 +171,7 @@ public class MainActivity extends Activity {
         root.addView(top, lp(-1, dp(46), 0));
 
         ScrollView scroll = new ScrollView(this);
+        scroller = scroll;
         scroll.setVerticalScrollBarEnabled(false);
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
@@ -294,27 +310,48 @@ public class MainActivity extends Activity {
 
     private void game(LinearLayout page) {
         title(page, "Jogo", "FORTNITE");
-        option(page, "Resolução interna", "scale", SCALES, 100, v -> v >= 100 ? "100%" : v + "%");
-        option(page, "Limite de FPS", "fps", FPS, 0, v -> v == 0 ? "Livre" : String.valueOf(v));
-        option(page, "Resolução da tela", "width", WIDTHS, 0, v -> v == 0 ? "Nativa" : v + "p");
-        option(page, "DPI", "dpi", DPIS, 0, v -> v == 0 ? "Auto" : String.valueOf(v));
-        toggle(page, "Limpar RAM antes de abrir", null, "clean", on -> {});
+        int preset = presetIndex();
+        TextView hint = Ui.label(this, PRESET_HINTS[preset]);
+        Ui.Chips chips = new Ui.Chips(this, PRESET_NAMES, preset, i -> {
+            applyPreset(i);
+            rebuildHere();
+        });
+        page.addView(chips, lp(-1, -2, dp(16)));
+        hint.setPadding(0, dp(10), 0, 0);
+        page.addView(hint);
 
-        page.addView(Ui.button(this, "APLICAR E JOGAR", v -> {
-            if (!ready()) return;
-            int scale = tweaks.prefs.getInt("scale", 100), fps = tweaks.prefs.getInt("fps", 0);
-            int width = tweaks.prefs.getInt("width", 0), dpi = tweaks.prefs.getInt("dpi", 0);
-            boolean clean = tweaks.prefs.getBoolean("clean", false);
-            job(() -> {
-                boolean screen = tweaks.applyScreen(width, dpi);
-                boolean game = tweaks.applyGame(scale, fps);
-                if (clean) tweaks.cleanRam();
-                return screen && game;
-            }, ok -> {
-                if (ok) launchGame();
-                else alert("O celular recusou um comando", tweaks.report());
-            });
-        }));
+        // Mexer em qualquer ajuste muda para "Manual".
+        Runnable manual = () -> {
+            tweaks.prefs.edit().putString("preset", "custom").apply();
+            chips.select(3);
+            hint.setText(PRESET_HINTS[3]);
+        };
+
+        option(page, "Resolução interna", "scale", SCALES, 100, v -> v + "%", manual);
+        option(page, "Limite de FPS", "fps", FPS, 0, v -> v == 0 ? "Livre" : String.valueOf(v), manual);
+        option(page, "Resolução da tela", "width", WIDTHS, 0, v -> v == 0 ? "Nativa" : v + "p", manual);
+        option(page, "DPI", "dpi", DPIS, 0, v -> v == 0 ? "Auto" : String.valueOf(v), manual);
+
+        section(page, "EXTRAS");
+        toggle(page, "Limpar RAM antes de abrir", "Fecha apps em segundo plano", "clean", on -> manual.run());
+        toggle(page, "Performance fixa", "Desempenho estável, se o aparelho aceitar", "fixed", on -> manual.run());
+        toggle(page, "Não perturbe", "Menos interrupções na partida", "dnd", on -> {});
+        toggle(page, "Pausar buscas de Wi-Fi e Bluetooth", "Pode ajudar a evitar picos de ping", "scans", on -> {});
+        toggle(page, "Brilho reduzido", "Metade do brilho: menos calor", "dim", on -> {});
+        toggle(page, "Desligar animações do sistema", "Deixa o celular mais ágil fora do jogo", "anim", on -> {});
+        toggle(page, "Compilação AOT", "O jogo pode abrir mais rápido. Demora ao aplicar", "aot", on -> {});
+
+        section(page, "ABRIR O FORTNITE");
+        int mode = tweaks.prefs.getInt("launch", 1);
+        page.addView(new Ui.Chips(this, new String[]{"Manual", "Imediato", "Contagem"}, mode, i -> {
+            tweaks.prefs.edit().putInt("launch", i).apply();
+            rebuildHere();
+        }), lp(-1, -2, dp(10)));
+        if (mode == 2) {
+            option(page, "Tempo de contagem", "seconds", SECONDS, 10, v -> v + " s", () -> {});
+        }
+
+        page.addView(Ui.button(this, mode == 0 ? "APLICAR" : "APLICAR E JOGAR", v -> applyAll()));
         TextView restore = Ui.label(this, "RESTAURAR PADRÃO");
         restore.setPadding(0, dp(18), 0, dp(6));
         restore.setOnClickListener(v -> restore());
@@ -326,7 +363,99 @@ public class MainActivity extends Activity {
         page.addView(report);
     }
 
-    private void option(LinearLayout page, String name, String key, int[] values, int def, IntFunction<String> show) {
+    private void section(LinearLayout page, String name) {
+        TextView t = Ui.label(this, name);
+        t.setGravity(Gravity.START);
+        page.addView(t, lp(-1, -2, dp(28)));
+    }
+
+    private int presetIndex() {
+        String id = tweaks.prefs.getString("preset", "custom");
+        for (int i = 0; i < PRESET_IDS.length; i++) if (PRESET_IDS[i].equals(id)) return i;
+        return 3;
+    }
+
+    private void applyPreset(int i) {
+        SharedPreferences.Editor e = tweaks.prefs.edit().putString("preset", PRESET_IDS[i]);
+        if (i == 0) preset(e, 600, 30, 30, true, false);
+        if (i == 1) preset(e, 540, 40, 60, true, true);
+        if (i == 2) preset(e, 720, 50, 30, false, false);
+        e.apply();
+    }
+
+    private static void preset(SharedPreferences.Editor e, int width, int scale, int fps,
+                               boolean clean, boolean fixed) {
+        e.putInt("width", width).putInt("scale", scale).putInt("fps", fps).putInt("dpi", 0)
+                .putBoolean("clean", clean).putBoolean("fixed", fixed);
+    }
+
+    /** Redesenha sem voltar para o topo. */
+    private void rebuildHere() {
+        int y = scroller.getScrollY();
+        build();
+        ScrollView now = scroller;
+        now.post(() -> now.scrollTo(0, y));
+    }
+
+    private void applyAll() {
+        if (!ready()) return;
+        int scale = tweaks.prefs.getInt("scale", 100), fps = tweaks.prefs.getInt("fps", 0);
+        int width = tweaks.prefs.getInt("width", 0), dpi = tweaks.prefs.getInt("dpi", 0);
+        boolean clean = tweaks.prefs.getBoolean("clean", false);
+        boolean[] extras = {true};
+        job(() -> {
+            boolean screen = tweaks.applyScreen(width, dpi);
+            boolean game = tweaks.applyGame(scale, fps);
+            extras[0] = tweaks.applyExtras();
+            if (clean) tweaks.cleanRam();
+            return screen && game;
+        }, ok -> {
+            if (!ok) {
+                alert("O celular recusou um comando", tweaks.report());
+                return;
+            }
+            if (!extras[0]) toast("Algum extra foi recusado. Veja o relatório.");
+            int mode = tweaks.prefs.getInt("launch", 1);
+            if (mode == 1) launchGame();
+            else if (mode == 2) startCountdown(tweaks.prefs.getInt("seconds", 10));
+            else toast("Aplicado. Abra o Fortnite quando quiser.");
+        });
+    }
+
+    private void startCountdown(int seconds) {
+        stopCountdown();
+        countdown = new AlertDialog.Builder(this)
+                .setTitle("Abrindo o Fortnite")
+                .setMessage(seconds + " s")
+                .setNegativeButton("Cancelar", (d, w) -> stopCountdown())
+                .setCancelable(false)
+                .show();
+        int[] left = {seconds};
+        countStep = new Runnable() {
+            @Override
+            public void run() {
+                if (countdown == null) return;
+                if (--left[0] <= 0) {
+                    stopCountdown();
+                    launchGame();
+                } else {
+                    countdown.setMessage(left[0] + " s");
+                    main.postDelayed(this, 1000);
+                }
+            }
+        };
+        main.postDelayed(countStep, 1000);
+    }
+
+    private void stopCountdown() {
+        if (countStep != null) main.removeCallbacks(countStep);
+        countStep = null;
+        if (countdown != null) countdown.dismiss();
+        countdown = null;
+    }
+
+    private void option(LinearLayout page, String name, String key, int[] values, int def, IntFunction<String> show,
+                        Runnable changed) {
         int current = tweaks.prefs.getInt(key, def), index = 0;
         for (int i = 0; i < values.length; i++) if (values[i] == current) index = i;
         LinearLayout head = new LinearLayout(this);
@@ -338,6 +467,7 @@ public class MainActivity extends Activity {
         page.addView(new Ui.Slider(this, values.length, index, i -> {
             tweaks.prefs.edit().putInt(key, values[i]).apply();
             value.setText(show.apply(values[i]));
+            changed.run();
         }), lp(-1, -2, dp(2)));
         page.addView(Ui.line(this));
     }
@@ -487,7 +617,10 @@ public class MainActivity extends Activity {
 
     /** Roda o trabalho fora da interface, um de cada vez. */
     private void job(Supplier<Boolean> work, Consumer<Boolean> done) {
-        if (busy) return;
+        if (busy) {
+            toast("Ainda aplicando, espere um pouco.");
+            return;
+        }
         busy = true;
         tweaks.clearReport();
         toast("Aplicando…");
