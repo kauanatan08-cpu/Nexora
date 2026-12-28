@@ -107,6 +107,16 @@ public class MainActivity extends Activity {
         Shizuku.addBinderDeadListener(dead);
         Shizuku.addRequestPermissionResultListener(permission);
         build();
+        if (step < 0 && tweaks.prefs.getInt("seen_version", 0) != BuildConfig.VERSION_CODE) news();
+    }
+
+    private void news() {
+        new AlertDialog.Builder(this).setTitle("Novidades da " + Changelog.VERSION)
+                .setMessage(Changelog.text())
+                .setPositiveButton("Entendi", null)
+                .setOnDismissListener(d -> tweaks.prefs.edit()
+                        .putInt("seen_version", BuildConfig.VERSION_CODE).apply())
+                .show();
     }
 
     @Override
@@ -323,7 +333,8 @@ public class MainActivity extends Activity {
     }
 
     private void closeTutorial() {
-        tweaks.prefs.edit().putBoolean("tutorial_done", true).apply();
+        tweaks.prefs.edit().putBoolean("tutorial_done", true)
+                .putInt("seen_version", BuildConfig.VERSION_CODE).apply();
         step = -1;
         tab = 0;
         build();
@@ -840,7 +851,11 @@ public class MainActivity extends Activity {
                             .show();
                 });
         gaming.hudSettings(page);
-        page.addView(new Ui.Chips(this, new String[]{"Ver o tutorial de novo"}, -1, i -> {
+        page.addView(new Ui.Chips(this, new String[]{"Ver o tutorial", "Ver novidades"}, -1, i -> {
+            if (i == 1) {
+                news();
+                return;
+            }
             step = 0;
             build();
         }), lp(-1, -2, dp(14)));
