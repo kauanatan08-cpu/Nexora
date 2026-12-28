@@ -29,7 +29,7 @@ import java.util.Locale;
 
 /**
  * Sessão de jogo: grava os números da partida e, se ligado, mostra o monitor por cima do jogo.
- * Arraste o monitor para mover; segure para encerrar.
+ * Toque no monitor para abrir o menu; arraste para mover; segure para encerrar.
  */
 public class MeterService extends Service {
     static final String PACKAGE = "pkg", PROFILE = "profile", LIMIT = "limit", DND = "dnd", HUD = "hud", RECORD = "record";
@@ -44,6 +44,7 @@ public class MeterService extends Service {
     private WindowManager.LayoutParams params;
     private volatile boolean alive;
 
+    private HudMenu menu;
     private FpsEngine engine;
     private Monitor monitor;
     private Session session;
@@ -105,6 +106,20 @@ public class MeterService extends Service {
         worker.post(this::tick);
     }
 
+    String gamePackage() {
+        return session.pkg;
+    }
+
+    /** Liga ou desliga pelo menu; o estado de antes volta no fim da sessão. */
+    void toggleDnd() {
+        NotificationManager n = getSystemService(NotificationManager.class);
+        if (!n.isNotificationPolicyAccessGranted()) return;
+        int current = n.getCurrentInterruptionFilter();
+        if (previousFilter < 0) previousFilter = current;
+        n.setInterruptionFilter(current == NotificationManager.INTERRUPTION_FILTER_ALL
+                ? NotificationManager.INTERRUPTION_FILTER_PRIORITY : NotificationManager.INTERRUPTION_FILTER_ALL);
+    }
+
     /** Não perturbe só durante a sessão. */
     private void silence() {
         NotificationManager n = getSystemService(NotificationManager.class);
@@ -151,6 +166,59 @@ public class MeterService extends Service {
             if (recent.size() > 30) recent.remove(0);
         }
         updateHud(fps, temp, ramMb);
+        updateMenu(fps, temp, thermal, ramMb);
+    }
+
+    private void updateMenu(int fps, float temp, int thermal, int ramMb) {
+        HudMenu open = menu;
+        if (open == null || !open.open()) return;
+        Session live = new Session();
+        live.seconds = (SystemClock.elapsedRealtime() - started) / 1000;
+        live.limit = session.limit;
+        live.maxTemp = session.maxTemp;
+        live.maxThermal = session.maxThermal;
+        live.minRamMb = session.minRamMb;
+        fill(live);
+        boolean estimated = FpsEngine.ESTIMATED.equals(engine.method());
+        Locale br = new Locale("pt", "BR");
+        StringBuilder out = new StringBuilder();
+        if (!Shell.allowed()) {
+            out.append("FPS: precisa do Shizuku\n");
+        } else {
+            out.append("FPS: ").append(fps > 0 ? (estimated ? "~" : "") + fps : "--");
+            if (live.fps > 0) out.append(" · média ").append(Math.round(live.fps));
+            out.append('\n');
+            if (live.frames > 0) {
+                out.append(String.format(br, "P99 %.1f ms · engasgos %d · estabilidade %.0f%%\n",
+                        live.p99, live.stutters, live.stability));
+            }
+        }
+        out.append(String.format(br, "Bateria %.1f °C · térmico %s\n", temp, Monitor.thermalName(thermal)));
+        out.append(String.format(br, "RAM livre %.1f GB", ramMb / 1000f));
+        int cpu = monitor.cpuUsage();
+        if (cpu >= 0) out.append(" · CPU ").append(cpu).append('%');
+        out.append("\nSessão: ").append(live.duration());
+        if (!session.profile.isEmpty()) out.append("\nPerfil: ").append(session.profile);
+        open.update(out.toString(), Advisor.live(live, Shell.allowed()));
+    }
+
+    /** Números dos quadros medidos até agora. */
+    private void fill(Session s) {
+        FrameStats f = engine.stats;
+        s.method = engine.method() == null ? "" : engine.method();
+        s.frames = f.count();
+        if (f.count() > 0) {
+            s.fps = f.averageFps();
+            s.p50 = f.percentile(50);
+            s.p90 = f.percentile(90);
+            s.p99 = f.percentile(99);
+            s.stability = f.stability();
+            s.stutters = f.stutters();
+        } else if (!session.series.isEmpty()) {
+            double sum = 0;
+            for (int v : session.series) sum += v;
+            s.fps = sum / session.series.size();
+        }
     }
 
     private void updateHud(int fps, float temp, int ramMb) {
@@ -188,24 +256,31 @@ public class MeterService extends Service {
         params.gravity = Gravity.TOP | Gravity.START;
         params.x = p.getInt("hud_x", Ui.dp(this, 60));
         params.y = p.getInt("hud_y", Ui.dp(this, 8));
+        if (p.getBoolean("hud_menu", true)) menu = new HudMenu(this);
         drag();
         windows.addView(view, params);
     }
 
     private void drag() {
         float[] from = new float[4];
-        Runnable close = this::stopSelf;
+        boolean[] tap = {false};
+        Runnable close = () -> {
+            tap[0] = false;
+            stopSelf();
+        };
         view.setOnTouchListener((v, e) -> {
             if (e.getAction() == MotionEvent.ACTION_DOWN) {
                 from[0] = e.getRawX();
                 from[1] = e.getRawY();
                 from[2] = params.x;
                 from[3] = params.y;
+                tap[0] = true;
                 main.postDelayed(close, 900);
             } else if (e.getAction() == MotionEvent.ACTION_MOVE) {
                 float dx = e.getRawX() - from[0], dy = e.getRawY() - from[1];
                 if (Math.abs(dx) + Math.abs(dy) > Ui.dp(this, 10)) {
                     main.removeCallbacks(close);
+                    tap[0] = false;
                     params.x = (int) (from[2] + dx);
                     params.y = (int) (from[3] + dy);
                     windows.updateViewLayout(view, params);
@@ -214,6 +289,7 @@ public class MeterService extends Service {
                 main.removeCallbacks(close);
                 getSharedPreferences("nexora", MODE_PRIVATE).edit()
                         .putInt("hud_x", params.x).putInt("hud_y", params.y).apply();
+                if (e.getAction() == MotionEvent.ACTION_UP && tap[0] && menu != null) menu.toggle();
             }
             return true;
         });
@@ -223,21 +299,7 @@ public class MeterService extends Service {
     private void finish(long seconds) {
         engine.close();
         session.seconds = seconds;
-        FrameStats f = engine.stats;
-        session.method = engine.method() == null ? "" : engine.method();
-        session.frames = f.count();
-        if (f.count() > 0) {
-            session.fps = f.averageFps();
-            session.p50 = f.percentile(50);
-            session.p90 = f.percentile(90);
-            session.p99 = f.percentile(99);
-            session.stability = f.stability();
-            session.stutters = f.stutters();
-        } else if (!session.series.isEmpty()) {
-            double sum = 0;
-            for (int v : session.series) sum += v;
-            session.fps = sum / session.series.size();
-        }
+        fill(session);
         if (record && seconds >= 20) session.save(this);
     }
 
@@ -248,6 +310,7 @@ public class MeterService extends Service {
             NotificationManager n = getSystemService(NotificationManager.class);
             if (n.isNotificationPolicyAccessGranted()) n.setInterruptionFilter(previousFilter);
         }
+        if (menu != null) menu.close();
         if (view != null) windows.removeView(view);
         view = null;
         if (alive) {

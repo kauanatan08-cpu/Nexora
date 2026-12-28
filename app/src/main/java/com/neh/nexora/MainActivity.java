@@ -269,7 +269,7 @@ public class MainActivity extends Activity {
                     "Sem Shizuku", "Grava temperatura, RAM e duração. FPS só com Shizuku.",
                     "Encerrar a partida", "Volte ao Nexora ou segure no monitor."},
             {"Extras",
-                    "Medidor de FPS", "Mostra FPS e temperatura no jogo. Arraste para mover, segure para encerrar.",
+                    "Medidor de FPS", "Mostra FPS no jogo. Toque para o menu, arraste para mover, segure para encerrar.",
                     "Limpeza profunda", "Atenção: alarmes e avisos dos apps fechados param até abrir de novo.",
                     "Compilação AOT", "Pode demorar alguns minutos para aplicar."},
             {"Pronto",
@@ -492,7 +492,7 @@ public class MainActivity extends Activity {
 
         section(page, "EXTRAS");
         LinearLayout extra = card(page);
-        toggle(extra, "Monitor flutuante", "Aparece por cima do jogo. Segure nele para encerrar", "meter", on -> {});
+        toggle(extra, "Monitor flutuante", "Toque nele para abrir o menu, segure para encerrar", "meter", on -> {});
         if (!tweaks.prefs.contains("record")) tweaks.prefs.edit().putBoolean("record", true).apply();
         toggle(extra, "Gravar a partida", "Para o histórico e o diagnóstico", "record", on -> {});
         toggle(extra, "Limpeza profunda", "Fecha seus apps. Alarmes e avisos deles param até abrir de novo", "deep", on -> {});

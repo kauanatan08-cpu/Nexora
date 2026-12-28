@@ -12,6 +12,8 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /** Biblioteca: quais apps instalados são jogos. */
 final class Games {
@@ -61,6 +63,33 @@ final class Games {
             hidden.add(pkg);
         }
         p.edit().putStringSet("added_games", added).putStringSet("hidden_games", hidden).apply();
+    }
+
+    static final class Memory {
+        final String pkg;
+        final long mb;
+
+        Memory(String pkg, long mb) {
+            this.pkg = pkg;
+            this.mb = mb;
+        }
+    }
+
+    /** Apps instalados por você que estão na memória, do maior para o menor. Precisa do Shizuku. */
+    static List<Memory> memory() {
+        List<Memory> found = new ArrayList<>();
+        String third = "\n" + Shell.run("pm list packages -3").out + "\n";
+        String out = Shell.run("dumpsys meminfo").out;
+        int from = out.indexOf("Total PSS by process");
+        if (from < 0) return found;
+        Matcher m = Pattern.compile("([0-9,]+)K: (\\S+) \\(pid").matcher(out.substring(from));
+        Set<String> seen = new HashSet<>();
+        while (m.find()) {
+            String pkg = m.group(2).split(":")[0];
+            if (!third.contains("\npackage:" + pkg + "\n") || !seen.add(pkg)) continue;
+            found.add(new Memory(pkg, Long.parseLong(m.group(1).replace(",", "")) / 1024));
+        }
+        return found;
     }
 
     static String name(Context c, String pkg) {

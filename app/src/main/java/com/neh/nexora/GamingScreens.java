@@ -15,8 +15,6 @@ import android.widget.TextView;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /** Telas da biblioteca de jogos, do perfil de cada jogo e do histórico. */
 final class GamingScreens {
@@ -316,18 +314,11 @@ final class GamingScreens {
         }
         List<String> names = new ArrayList<>(), packages = new ArrayList<>();
         a.job(() -> {
-            String third = "\n" + Shell.run("pm list packages -3").out + "\n";
-            String out = Shell.run("dumpsys meminfo").out;
-            int from = out.indexOf("Total PSS by process");
-            if (from < 0) return false;
-            Matcher m = Pattern.compile("([0-9,]+)K: (\\S+) \\(pid").matcher(out.substring(from));
-            while (m.find() && packages.size() < 10) {
-                String pkg = m.group(2).split(":")[0];
-                if (!third.contains("\npackage:" + pkg + "\n") || pkg.equals(a.getPackageName())
-                        || pkg.startsWith("moe.shizuku") || packages.contains(pkg)) continue;
-                long kb = Long.parseLong(m.group(1).replace(",", ""));
-                packages.add(pkg);
-                names.add(Games.name(a, pkg) + " · " + kb / 1024 + " MB");
+            for (Games.Memory m : Games.memory()) {
+                if (packages.size() >= 10) break;
+                if (m.pkg.equals(a.getPackageName()) || m.pkg.startsWith("moe.shizuku")) continue;
+                packages.add(m.pkg);
+                names.add(Games.name(a, m.pkg) + " · " + m.mb + " MB");
             }
             return !packages.isEmpty();
         }, ok -> {
@@ -359,6 +350,8 @@ final class GamingScreens {
             }
             a.toggle(box, item[1], null, item[0], on -> {});
         }
+        if (!a.tweaks.prefs.contains("hud_menu")) a.tweaks.prefs.edit().putBoolean("hud_menu", true).apply();
+        a.toggle(box, "Menu ao tocar no monitor", "Memória, recomendações e atalhos", "hud_menu", on -> {});
         chips(box, "Tamanho", new String[]{"Pequeno", "Médio", "Grande"}, "hud_size");
         chips(box, "Fundo", new String[]{"Claro", "Normal", "Sólido"}, "hud_alpha");
         box.addView(new View(a), lp(-1, a.dp(10), 0));

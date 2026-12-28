@@ -6,6 +6,17 @@ import java.util.Locale;
 
 /** Recomendações a partir do que foi medido de verdade na última partida. */
 final class Advisor {
+    /** Recomendações durante a partida, com o que foi medido até agora. */
+    static List<String> live(Session s, boolean shell) {
+        List<String> out = tips(s);
+        out.removeIf(t -> t.startsWith("A partida foi curta") || t.startsWith("Não houve leitura")
+                || t.startsWith("Nada fora"));
+        if (s.fps <= 0) out.add(shell ? "Ainda sem leitura de FPS." : "Conecte o Shizuku para medir o FPS.");
+        else if (s.seconds < 180) out.add("Início de partida: as recomendações ficam mais confiáveis depois de 3 minutos.");
+        if (out.isEmpty()) out.add("Nada fora do normal até agora.");
+        return out;
+    }
+
     static List<String> tips(Session s) {
         List<String> out = new ArrayList<>();
         if (s == null) {
