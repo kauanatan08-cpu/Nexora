@@ -49,7 +49,7 @@ import rikka.shizuku.Shizuku;
 
 public class MainActivity extends Activity {
     private static final int PICK = 7;
-    private static final String[] TABS = {"Início", "Jogo", "Celular", "Ajustes"};
+    private static final String[] TABS = {"Início", "Fortnite", "Jogos", "Celular", "Ajustes"};
     private static final int[] SCALES = {30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90, 100};
     private static final int[] FPS = {0, 30, 40, 45, 60, 90, 120};
     private static final int[] WIDTHS = {540, 600, 720, 900, 0};
@@ -67,7 +67,10 @@ public class MainActivity extends Activity {
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
-    private Tweaks tweaks;
+    Tweaks tweaks;
+    private GamingScreens gaming;
+    /** Jogo aberto na aba Jogos, ou null. */
+    private String openPackage;
     private int tab;
     private boolean busy;
     /** Página do tutorial; -1 quando ele está fechado. */
@@ -92,10 +95,12 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         tweaks = new Tweaks(this);
+        gaming = new GamingScreens(this);
         if (!tweaks.prefs.getBoolean("tutorial_done", false)) step = 0;
         if (state != null) {
             tab = state.getInt("tab");
             step = state.getInt("step", step);
+            openPackage = state.getString("game");
         }
         Shell.onChange = () -> main.post(() -> refresh.run());
         Shizuku.addBinderReceivedListenerSticky(binder);
@@ -109,6 +114,7 @@ public class MainActivity extends Activity {
         super.onSaveInstanceState(out);
         out.putInt("tab", tab);
         out.putInt("step", step);
+        out.putString("game", openPackage);
     }
 
     @Override
@@ -148,11 +154,11 @@ public class MainActivity extends Activity {
         });
     }
 
-    private int dp(float v) {
+    int dp(float v) {
         return Ui.dp(this, v);
     }
 
-    private static LinearLayout.LayoutParams lp(int w, int h, int top) {
+    static LinearLayout.LayoutParams lp(int w, int h, int top) {
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(w, h);
         p.topMargin = top;
         p.gravity = Gravity.CENTER_HORIZONTAL;
@@ -209,8 +215,9 @@ public class MainActivity extends Activity {
                 item.setBackground(pill);
             }
             item.setOnClickListener(v -> {
-                if (tab != index) {
+                if (tab != index || openPackage != null) {
                     tab = index;
+                    openPackage = null;
                     build();
                 }
             });
@@ -222,7 +229,9 @@ public class MainActivity extends Activity {
         if (step >= 0) tutorial(page);
         else if (tab == 0) home(page);
         else if (tab == 1) game(page);
-        else if (tab == 2) device(page);
+        else if (tab == 2 && openPackage != null) gaming.detail(page, openPackage);
+        else if (tab == 2) gaming.library(page);
+        else if (tab == 3) device(page);
         else settings(page);
 
         setContentView(root);
@@ -248,14 +257,14 @@ public class MainActivity extends Activity {
                     "2. Opções do desenvolvedor", "Em Configurações > Sobre o telefone, toque 7 vezes em Número da versão.",
                     "3. Iniciar", "Com Wi-Fi ligado, ative a Depuração sem fio. No Shizuku, faça o pareamento e toque em Iniciar.",
                     "4. Permitir", "Volte aqui e toque em Permitir. Depois de reiniciar o celular, inicie o Shizuku de novo."},
-            {"Aba Jogo",
+            {"Aba Fortnite",
                     "Presets", "Recomendado, Performance e Equilíbrio já vêm prontos. Manual deixa você escolher.",
                     "Resolução interna", "Quanto menor, mais leve e mais borrado.",
                     "Limite de FPS", "Um número que o celular mantém é melhor que um alto que oscila.",
                     "Resolução da tela e DPI", "Mudam o celular inteiro. Continuam até você restaurar.",
                     "Aplicar e jogar", "Os ajustes só valem depois de tocar neste botão."},
             {"Extras",
-                    "Medidor de FPS", "Mostra FPS e temperatura no jogo. Arraste para mover, segure para fechar.",
+                    "Medidor de FPS", "Mostra FPS e temperatura no jogo. Arraste para mover, segure para encerrar.",
                     "Limpeza profunda", "Atenção: alarmes e avisos dos apps fechados param até abrir de novo.",
                     "Compilação AOT", "Pode demorar alguns minutos para aplicar."},
             {"Pronto",
@@ -322,7 +331,7 @@ public class MainActivity extends Activity {
     }
 
     /** Grupo de itens dentro de um cartão de vidro. */
-    private LinearLayout card(LinearLayout page) {
+    LinearLayout card(LinearLayout page) {
         Glass g = new Glass(this, 28);
         g.setPadding(dp(18), dp(6), dp(18), dp(8));
         page.addView(g, lp(-1, -2, dp(14)));
@@ -346,7 +355,7 @@ public class MainActivity extends Activity {
         return b;
     }
 
-    private void title(LinearLayout page, String name, String sub) {
+    void title(LinearLayout page, String name, String sub) {
         page.addView(Ui.text(this, name, 40, Ui.TEXT, 200, 0), lp(-1, -2, dp(22)));
         page.addView(Ui.text(this, sub, 11, Ui.MUTED, 600, .14f), lp(-1, -2, 0));
     }
@@ -440,7 +449,7 @@ public class MainActivity extends Activity {
     // ---------------------------------------------------------------- Jogo
 
     private void game(LinearLayout page) {
-        title(page, "Jogo", "FORTNITE");
+        title(page, "Fortnite", "PERFIL E DESEMPENHO");
         int preset = presetIndex();
         TextView hint = Ui.label(this, PRESET_HINTS[preset]);
         Ui.Chips chips = new Ui.Chips(this, PRESET_NAMES, preset, i -> {
@@ -478,7 +487,9 @@ public class MainActivity extends Activity {
 
         section(page, "EXTRAS");
         LinearLayout extra = card(page);
-        toggle(extra, "Medidor de FPS e temperatura", "Aparece por cima do jogo. Segure nele para fechar", "meter", on -> {});
+        toggle(extra, "Monitor flutuante", "Aparece por cima do jogo. Segure nele para encerrar", "meter", on -> {});
+        if (!tweaks.prefs.contains("record")) tweaks.prefs.edit().putBoolean("record", true).apply();
+        toggle(extra, "Gravar a partida", "Para o histórico e o diagnóstico", "record", on -> {});
         toggle(extra, "Limpeza profunda", "Fecha seus apps. Alarmes e avisos deles param até abrir de novo", "deep", on -> {});
         toggle(extra, "Desligar economia de bateria", "A economia reduz o desempenho", "nosaver", on -> {});
         toggle(extra, "Limpar RAM antes de abrir", "Fecha apps em segundo plano", "clean", on -> manual.run());
@@ -500,12 +511,14 @@ public class MainActivity extends Activity {
         }
 
         page.addView(Ui.button(this, mode == 0 ? "APLICAR" : "APLICAR E JOGAR", v -> applyAll()));
-        String session = tweaks.prefs.getString("session", null);
-        if (session != null) {
-            TextView last = Ui.label(this, session);
-            last.setPadding(0, dp(16), 0, 0);
-            page.addView(last);
-        }
+        List<Session> past = Session.list(this, Tweaks.FORTNITE);
+        TextView last = Ui.label(this, (past.isEmpty() ? "" : past.get(0).headline() + "\n") + "HISTÓRICO E DIAGNÓSTICO ›");
+        last.setPadding(0, dp(18), 0, dp(6));
+        last.setOnClickListener(v -> {
+            tab = 2;
+            openGame(Tweaks.FORTNITE);
+        });
+        page.addView(last);
         TextView restore = Ui.label(this, "RESTAURAR PADRÃO");
         restore.setPadding(0, dp(18), 0, dp(6));
         restore.setOnClickListener(v -> restore());
@@ -517,7 +530,7 @@ public class MainActivity extends Activity {
         page.addView(report);
     }
 
-    private void section(LinearLayout page, String name) {
+    void section(LinearLayout page, String name) {
         TextView t = Ui.label(this, name);
         t.setGravity(Gravity.START);
         page.addView(t, lp(-1, -2, dp(28)));
@@ -544,14 +557,14 @@ public class MainActivity extends Activity {
     }
 
     /** Redesenha sem voltar para o topo. */
-    private void rebuildHere() {
+    void rebuildHere() {
         int y = scroller.getScrollY();
         build();
         ScrollView now = scroller;
         now.post(() -> now.scrollTo(0, y));
     }
 
-    private void applyAll() {
+    void applyAll() {
         if (!ready()) return;
         int scale = tweaks.prefs.getInt("scale", 100), fps = tweaks.prefs.getInt("fps", 0);
         int width = tweaks.prefs.getInt("width", 0), dpi = tweaks.prefs.getInt("dpi", 0);
@@ -561,6 +574,9 @@ public class MainActivity extends Activity {
         boolean android = tweaks.prefs.getBoolean("android_mode", false);
         boolean deep = tweaks.prefs.getBoolean("deep", false);
         boolean meter = tweaks.prefs.getBoolean("meter", false);
+        boolean record = tweaks.prefs.getBoolean("record", true);
+        String profile = android ? "Performance do Android" : (width == 0 ? "tela nativa" : width + "p")
+                + " · interna " + scale + "% · " + (fps == 0 ? "FPS livre" : fps + " FPS");
         Set<String> keep = essentialApps();
         stopService(new Intent(this, MeterService.class));
         job(() -> {
@@ -584,21 +600,65 @@ public class MainActivity extends Activity {
             } else if (!extras[0]) {
                 toast("Algum extra foi recusado. Veja o relatório.");
             }
-            if (meter) startMeter();
             int mode = tweaks.prefs.getInt("launch", 1);
-            if (mode == 1) launchGame();
-            else if (mode == 2) startCountdown(tweaks.prefs.getInt("seconds", 10));
-            else toast("Aplicado. Abra o Fortnite quando quiser.");
+            Runnable go = () -> startSession(Tweaks.FORTNITE, profile, android ? 0 : fps, false, meter, record, true);
+            if (mode == 1) go.run();
+            else if (mode == 2) startCountdown(tweaks.prefs.getInt("seconds", 10), go);
+            else {
+                startSession(Tweaks.FORTNITE, profile, android ? 0 : fps, false, meter, record, false);
+                toast("Aplicado. Abra o Fortnite quando quiser.");
+            }
         });
     }
 
-    private void startMeter() {
-        if (!Settings.canDrawOverlays(this)) {
-            toast("Permita \"sobrepor a outros apps\" para o Nexora ver o medidor.");
-            return;
+    /** Começa a gravar (e mostrar o monitor) e, se pedido, abre o jogo. */
+    void startSession(String pkg, String profile, int limit, boolean dnd, boolean hud, boolean record, boolean launch) {
+        if (hud && !Settings.canDrawOverlays(this)) {
+            toast("Para ver o monitor, permita em Ajustes › Monitor flutuante.");
         }
-        tweaks.prefs.edit().remove("session").apply();
-        startForegroundService(new Intent(this, MeterService.class));
+        stopService(new Intent(this, MeterService.class));
+        if (record || hud || dnd) {
+            Intent i = new Intent(this, MeterService.class)
+                    .putExtra(MeterService.PACKAGE, pkg).putExtra(MeterService.PROFILE, profile)
+                    .putExtra(MeterService.LIMIT, limit).putExtra(MeterService.DND, dnd)
+                    .putExtra(MeterService.HUD, hud).putExtra(MeterService.RECORD, record);
+            // Pequena espera para a sessão anterior terminar de salvar.
+            main.postDelayed(() -> {
+                startForegroundService(i);
+                if (launch) launchGame(pkg);
+            }, 250);
+        } else if (launch) {
+            launchGame(pkg);
+        }
+    }
+
+    /** Voltar ao Nexora encerra a sessão. */
+    @Override
+    protected void onRestart() {
+        super.onRestart();
+        if (stopService(new Intent(this, MeterService.class))) {
+            main.postDelayed(() -> {
+                if (!isDestroyed() && step < 0) rebuildHere();
+            }, 1200);
+        }
+    }
+
+    void openGame(String pkg) {
+        openPackage = pkg;
+        build();
+    }
+
+    @Override
+    @SuppressWarnings("deprecation")
+    public void onBackPressed() {
+        if (openPackage != null) openGame(null);
+        else super.onBackPressed();
+    }
+
+    float maxHz() {
+        float max = 60;
+        for (Display.Mode m : display().getSupportedModes()) max = Math.max(max, m.getRefreshRate());
+        return max;
     }
 
     private Set<String> essentialApps() {
@@ -613,7 +673,7 @@ public class MainActivity extends Activity {
         return keep;
     }
 
-    private void startCountdown(int seconds) {
+    private void startCountdown(int seconds, Runnable then) {
         stopCountdown();
         countdown = new AlertDialog.Builder(this)
                 .setTitle("Abrindo o Fortnite")
@@ -628,7 +688,7 @@ public class MainActivity extends Activity {
                 if (countdown == null) return;
                 if (--left[0] <= 0) {
                     stopCountdown();
-                    launchGame();
+                    then.run();
                 } else {
                     countdown.setMessage(left[0] + " s");
                     main.postDelayed(this, 1000);
@@ -645,7 +705,7 @@ public class MainActivity extends Activity {
         countdown = null;
     }
 
-    private void option(LinearLayout page, String name, String key, int[] values, int def, IntFunction<String> show,
+    void option(LinearLayout page, String name, String key, int[] values, int def, IntFunction<String> show,
                         Runnable changed) {
         int current = tweaks.prefs.getInt(key, def), index = 0;
         for (int i = 0; i < values.length; i++) if (values[i] == current) index = i;
@@ -663,7 +723,7 @@ public class MainActivity extends Activity {
         page.addView(Ui.line(this));
     }
 
-    private Switch toggle(LinearLayout page, String name, String hint, String key, Consumer<Boolean> change) {
+    Switch toggle(LinearLayout page, String name, String hint, String key, Consumer<Boolean> change) {
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(0, dp(14), 0, dp(14));
@@ -768,6 +828,7 @@ public class MainActivity extends Activity {
                             .setOnCancelListener(d -> revert("gms", true))
                             .show();
                 });
+        gaming.hudSettings(page);
         page.addView(new Ui.Chips(this, new String[]{"Ver o tutorial de novo"}, -1, i -> {
             step = 0;
             build();
@@ -882,7 +943,7 @@ public class MainActivity extends Activity {
     }
 
     /** Roda o trabalho fora da interface, um de cada vez. */
-    private void job(Supplier<Boolean> work, Consumer<Boolean> done) {
+    void job(Supplier<Boolean> work, Consumer<Boolean> done) {
         if (busy) {
             toast("Ainda aplicando, espere um pouco.");
             return;
@@ -905,19 +966,19 @@ public class MainActivity extends Activity {
         });
     }
 
-    private void launchGame() {
-        Intent i = getPackageManager().getLaunchIntentForPackage(Tweaks.FORTNITE);
-        if (i == null) alert("Fortnite não encontrado", "Os ajustes foram aplicados, mas não achei o jogo instalado.");
+    private void launchGame(String pkg) {
+        Intent i = getPackageManager().getLaunchIntentForPackage(pkg);
+        if (i == null) alert("Jogo não encontrado", "Não achei esse jogo instalado.");
         else startActivity(i);
     }
 
-    private void alert(String title, String message) {
+    void alert(String title, String message) {
         if (!isFinishing()) {
             new AlertDialog.Builder(this).setTitle(title).setMessage(message).setPositiveButton("OK", null).show();
         }
     }
 
-    private void toast(String message) {
+    void toast(String message) {
         Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
     }
 
@@ -938,7 +999,7 @@ public class MainActivity extends Activity {
         return getSystemService(BatteryManager.class).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);
     }
 
-    private Display display() {
+    Display display() {
         return getSystemService(android.hardware.display.DisplayManager.class).getDisplay(Display.DEFAULT_DISPLAY);
     }
 

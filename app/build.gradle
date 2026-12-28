@@ -9,8 +9,8 @@ android {
         minSdk 30
         targetSdk 35
         // Para lançar versão nova: aumente os dois.
-        versionCode 6
-        versionName '2.0.6-beta'
+        versionCode 7
+        versionName '2.1.0-beta'
     }
     signingConfigs {
         // Chave de testes. Antes de publicar o app, crie outra e não deixe no repositório.

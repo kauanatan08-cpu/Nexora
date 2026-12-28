@@ -1,22 +1,22 @@
 package com.neh.nexora;
 
+import android.app.ActivityManager;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Intent;
-import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.pm.ServiceInfo;
 import android.graphics.PixelFormat;
 import android.graphics.drawable.GradientDrawable;
-import android.os.BatteryManager;
 import android.os.Build;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.IBinder;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.provider.Settings;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -26,14 +26,13 @@ import android.widget.TextView;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /**
- * Contador de FPS e temperatura por cima do jogo. Arraste para mover; segure para fechar.
- * O FPS vem do SurfaceFlinger (via Shizuku). Se o aparelho não entregar, mostra "--".
+ * Sessão de jogo: grava os números da partida e, se ligado, mostra o monitor por cima do jogo.
+ * Arraste o monitor para mover; segure para encerrar.
  */
 public class MeterService extends Service {
+    static final String PACKAGE = "pkg", PROFILE = "profile", LIMIT = "limit", DND = "dnd", HUD = "hud", RECORD = "record";
     private static final String STOP = "stop";
     private static final float HOT = 42f;
 
@@ -44,12 +43,14 @@ public class MeterService extends Service {
     private TextView view;
     private WindowManager.LayoutParams params;
     private volatile boolean alive;
-    private boolean timestats;
 
-    private double sum;
-    private int samples;
-    private int lowest = Integer.MAX_VALUE;
-    private float hottest;
+    private FpsEngine engine;
+    private Monitor monitor;
+    private Session session;
+    private boolean record;
+    private int previousFilter = -1;
+    private long lastSample, started;
+    private final List<Integer> recent = new ArrayList<>();
 
     @Override
     public IBinder onBind(Intent intent) {
@@ -58,19 +59,19 @@ public class MeterService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        if (intent != null && STOP.equals(intent.getAction())) {
+        if (intent == null || STOP.equals(intent.getAction())) {
             stopSelf();
             return START_NOT_STICKY;
         }
         NotificationManager manager = getSystemService(NotificationManager.class);
-        manager.createNotificationChannel(new NotificationChannel("meter", "Medidor de FPS",
+        manager.createNotificationChannel(new NotificationChannel("meter", "Sessão de jogo",
                 NotificationManager.IMPORTANCE_LOW));
         PendingIntent stop = PendingIntent.getService(this, 0,
                 new Intent(this, MeterService.class).setAction(STOP), PendingIntent.FLAG_IMMUTABLE);
         Notification n = new Notification.Builder(this, "meter")
                 .setSmallIcon(R.mipmap.logo)
                 .setContentTitle("Nexora")
-                .setContentText("Medidor ligado. Toque para fechar.")
+                .setContentText("Sessão em andamento. Toque para encerrar.")
                 .setContentIntent(stop)
                 .build();
         if (Build.VERSION.SDK_INT >= 34) {
@@ -78,20 +79,106 @@ public class MeterService extends Service {
         } else {
             startForeground(1, n);
         }
-        if (!alive) start();
+        if (!alive) start(intent);
         return START_NOT_STICKY;
     }
 
-    private void start() {
-        if (!Settings.canDrawOverlays(this)) {
-            stopSelf();
-            return;
-        }
+    private void start(Intent intent) {
         alive = true;
+        String pkg = intent.getStringExtra(PACKAGE);
+        if (pkg == null) pkg = Tweaks.FORTNITE;
+        session = new Session();
+        session.pkg = pkg;
+        session.profile = intent.getStringExtra(PROFILE) == null ? "" : intent.getStringExtra(PROFILE);
+        session.limit = intent.getIntExtra(LIMIT, 0);
+        session.start = System.currentTimeMillis();
+        started = SystemClock.elapsedRealtime();
+        record = intent.getBooleanExtra(RECORD, true);
+        engine = new FpsEngine(pkg);
+        monitor = new Monitor(this);
+        if (intent.getBooleanExtra(DND, false)) silence();
+        if (intent.getBooleanExtra(HUD, false) && Settings.canDrawOverlays(this)) showHud();
+
+        thread = new HandlerThread("session");
+        thread.start();
+        worker = new Handler(thread.getLooper());
+        worker.post(this::tick);
+    }
+
+    /** Não perturbe só durante a sessão. */
+    private void silence() {
+        NotificationManager n = getSystemService(NotificationManager.class);
+        if (!n.isNotificationPolicyAccessGranted()) return;
+        previousFilter = n.getCurrentInterruptionFilter();
+        n.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_PRIORITY);
+    }
+
+    private void tick() {
+        if (!alive) return;
+        engine.poll();
+        long now = SystemClock.elapsedRealtime();
+        if (now - lastSample >= 1000) {
+            lastSample = now;
+            sample();
+        }
+        // Os dados de quadros ficam poucos segundos no sistema, por isso a leitura frequente.
+        if (alive) worker.postDelayed(this::tick, Shell.allowed() ? 700 : 1000);
+    }
+
+    private void sample() {
+        int fps = (int) Math.round(engine.take());
+        float temp = monitor.batteryTemp();
+        int thermal = monitor.thermalStatus();
+        ActivityManager.MemoryInfo m = monitor.memory();
+        int ramMb = (int) (m.availMem / 1_000_000);
+        session.maxTemp = Math.max(session.maxTemp, temp);
+        session.maxThermal = Math.max(session.maxThermal, thermal);
+        session.minRamMb = session.minRamMb < 0 ? ramMb : Math.min(session.minRamMb, ramMb);
+        if (fps > 0) {
+            if (session.series.size() < 7200) session.series.add(fps);
+            // Queda: bem abaixo da média dos últimos 30 s. Anota o que aconteceu junto.
+            if (recent.size() >= 10) {
+                double mean = 0;
+                for (int v : recent) mean += v;
+                mean /= recent.size();
+                if (fps < mean * 0.75) {
+                    if (thermal >= 2 || temp >= HOT) session.dropsHeat++;
+                    else if (m.lowMemory || m.availMem < m.totalMem / 10) session.dropsRam++;
+                    else session.dropsOther++;
+                }
+            }
+            recent.add(fps);
+            if (recent.size() > 30) recent.remove(0);
+        }
+        updateHud(fps, temp, ramMb);
+    }
+
+    private void updateHud(int fps, float temp, int ramMb) {
+        SharedPreferences p = getSharedPreferences("nexora", MODE_PRIVATE);
+        List<String> parts = new ArrayList<>();
+        boolean estimated = FpsEngine.ESTIMATED.equals(engine.method());
+        if (p.getBoolean("hud_fps", true)) parts.add((fps > 0 ? (estimated ? "~" : "") + fps : "--") + " FPS");
+        if (p.getBoolean("hud_ft", false)) {
+            parts.add(fps > 0 && !estimated ? String.format(Locale.US, "%.1f ms", 1000.0 / fps) : "-- ms");
+        }
+        if (p.getBoolean("hud_temp", true)) parts.add(String.format(Locale.US, "%.0f°", temp));
+        if (p.getBoolean("hud_ram", false)) parts.add(String.format(Locale.US, "%.1f GB", ramMb / 1000f));
+        String text = String.join("  ", parts);
+        main.post(() -> {
+            if (!alive || view == null) return;
+            view.setText(text.isEmpty() ? "Nexora" : text);
+            view.setTextColor(temp >= HOT ? 0xFFFF6B6B : Ui.TEXT);
+        });
+    }
+
+    private void showHud() {
+        SharedPreferences p = getSharedPreferences("nexora", MODE_PRIVATE);
         windows = getSystemService(WindowManager.class);
-        view = Ui.text(this, "-- FPS", 12, Ui.TEXT, 700, 0);
+        float size = new float[]{10, 12, 15}[Math.max(0, Math.min(2, p.getInt("hud_size", 1)))];
+        view = Ui.text(this, "Nexora", size, Ui.TEXT, 700, 0);
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(0xB0090512);
+        int alpha = new int[]{0x55, 0xB0, 0xF0}[Math.max(0, Math.min(2, p.getInt("hud_alpha", 1)))];
+        bg.setColor(alpha << 24 | 0x090512);
         bg.setCornerRadius(Ui.dp(this, 12));
         view.setBackground(bg);
         view.setPadding(Ui.dp(this, 10), Ui.dp(this, 4), Ui.dp(this, 10), Ui.dp(this, 4));
@@ -99,15 +186,10 @@ public class MeterService extends Service {
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT);
         params.gravity = Gravity.TOP | Gravity.START;
-        params.x = Ui.dp(this, 60);
-        params.y = Ui.dp(this, 8);
+        params.x = p.getInt("hud_x", Ui.dp(this, 60));
+        params.y = p.getInt("hud_y", Ui.dp(this, 8));
         drag();
         windows.addView(view, params);
-
-        thread = new HandlerThread("meter");
-        thread.start();
-        worker = new Handler(thread.getLooper());
-        worker.post(this::measure);
     }
 
     private void drag() {
@@ -130,107 +212,49 @@ public class MeterService extends Service {
                 }
             } else {
                 main.removeCallbacks(close);
+                getSharedPreferences("nexora", MODE_PRIVATE).edit()
+                        .putInt("hud_x", params.x).putInt("hud_y", params.y).apply();
             }
             return true;
         });
     }
 
-    private void measure() {
-        if (!alive) return;
-        double fps = latencyFps();
-        if (fps <= 0) fps = timestatsFps();
-        Intent battery = registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
-        float temp = battery == null ? 0 : battery.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) / 10f;
-        if (fps > 0) record(fps, temp);
-        String text = (fps > 0 ? String.valueOf(Math.round(fps)) : "--") + " FPS  "
-                + String.format(Locale.US, "%.0f°", temp) + (temp >= HOT ? "  QUENTE" : "");
-        main.post(() -> {
-            if (!alive) return;
-            view.setText(text);
-            view.setTextColor(temp >= HOT ? 0xFFFF6B6B : Ui.TEXT);
-        });
-        if (alive) worker.postDelayed(this::measure, 1500);
-    }
-
-    private void record(double fps, float temp) {
-        sum += fps;
-        samples++;
-        lowest = Math.min(lowest, (int) Math.round(fps));
-        hottest = Math.max(hottest, temp);
-        SharedPreferences p = getSharedPreferences("nexora", MODE_PRIVATE);
-        p.edit().putString("session", String.format(Locale.US,
-                "Última partida: média %d FPS · mínima %d · máx. %.0f°",
-                Math.round(sum / samples), lowest, hottest)).apply();
-    }
-
-    /** Lê os horários dos últimos quadros da camada do jogo. */
-    private double latencyFps() {
-        Shell.Result list = Shell.run("dumpsys SurfaceFlinger --list | grep " + Tweaks.FORTNITE);
-        if (!list.ok()) return 0;
-        List<String> layers = new ArrayList<>();
-        for (String line : list.out.split("\n")) {
-            String name = line.trim().replaceFirst("^RequestedLayerState\\{", "")
-                    .replaceFirst(" parentId=.*$", "");
-            if (name.isEmpty() || name.contains("'")) continue;
-            if (name.contains("SurfaceView")) layers.add(0, name);
-            else layers.add(name);
+    /** Fecha as contas e salva. Roda na mesma thread das leituras. */
+    private void finish(long seconds) {
+        engine.close();
+        session.seconds = seconds;
+        FrameStats f = engine.stats;
+        session.method = engine.method() == null ? "" : engine.method();
+        session.frames = f.count();
+        if (f.count() > 0) {
+            session.fps = f.averageFps();
+            session.p50 = f.percentile(50);
+            session.p90 = f.percentile(90);
+            session.p99 = f.percentile(99);
+            session.stability = f.stability();
+            session.stutters = f.stutters();
+        } else if (!session.series.isEmpty()) {
+            double sum = 0;
+            for (int v : session.series) sum += v;
+            session.fps = sum / session.series.size();
         }
-        double best = 0;
-        for (int i = 0; i < Math.min(4, layers.size()); i++) {
-            Shell.Result r = Shell.run("dumpsys SurfaceFlinger --latency '" + layers.get(i) + "'");
-            if (r.ok()) best = Math.max(best, parseLatency(r.out));
-        }
-        return best;
-    }
-
-    private static double parseLatency(String out) {
-        List<Long> times = new ArrayList<>();
-        for (String line : out.split("\n")) {
-            String[] p = line.trim().split("\\s+");
-            if (p.length != 3) continue;
-            try {
-                long shown = Long.parseLong(p[1]);
-                if (shown > 0 && shown < Long.MAX_VALUE) times.add(shown);
-            } catch (NumberFormatException ignored) {
-            }
-        }
-        if (times.size() < 2) return 0;
-        long last = times.get(times.size() - 1);
-        // Quadros velhos significam que o jogo não está na tela.
-        if (System.nanoTime() - last > 2_000_000_000L) return 0;
-        int first = times.size() - 1;
-        while (first > 0 && last - times.get(first - 1) <= 1_000_000_000L) first--;
-        long span = last - times.get(first);
-        return span <= 0 ? 0 : (times.size() - 1 - first) * 1e9 / span;
-    }
-
-    /** Segunda forma de medir, para aparelhos em que a primeira não funciona. */
-    private double timestatsFps() {
-        if (!timestats) {
-            timestats = Shell.run("dumpsys SurfaceFlinger --timestats -enable -clear").ok();
-            return 0;
-        }
-        Shell.Result r = Shell.run("dumpsys SurfaceFlinger --timestats -dump");
-        Shell.run("dumpsys SurfaceFlinger --timestats -clear");
-        if (!r.ok()) return 0;
-        double best = 0;
-        for (String block : r.out.split("layerName = ")) {
-            if (!block.split("\n", 2)[0].contains(Tweaks.FORTNITE)) continue;
-            Matcher m = Pattern.compile("averageFPS = ([0-9.]+)").matcher(block);
-            if (m.find()) best = Math.max(best, Double.parseDouble(m.group(1)));
-        }
-        return best;
+        if (record && seconds >= 20) session.save(this);
     }
 
     @Override
     public void onDestroy() {
-        alive = false;
         main.removeCallbacksAndMessages(null);
+        if (previousFilter > 0) {
+            NotificationManager n = getSystemService(NotificationManager.class);
+            if (n.isNotificationPolicyAccessGranted()) n.setInterruptionFilter(previousFilter);
+        }
         if (view != null) windows.removeView(view);
         view = null;
-        if (worker != null) {
+        if (alive) {
+            alive = false;
+            long seconds = (SystemClock.elapsedRealtime() - started) / 1000;
             worker.removeCallbacksAndMessages(null);
-            if (timestats) worker.post(() -> Shell.run("dumpsys SurfaceFlinger --timestats -disable"));
+            worker.post(() -> finish(seconds));
             thread.quitSafely();
         }
         super.onDestroy();

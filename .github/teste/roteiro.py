@@ -1,0 +1,75 @@
+"""Abre o Nexora num emulador, passa pelas telas, tira prints e procura erros."""
+import re, subprocess, time, pathlib
+
+out = pathlib.Path("prints"); out.mkdir(exist_ok=True)
+PKG = "com.neh.nexora"
+
+def adb(*a, raw=False):
+    r = subprocess.run(["adb", *a], capture_output=True)
+    return r.stdout if raw else r.stdout.decode("utf-8", "replace")
+
+def shot(name):
+    (out / f"{name}.png").write_bytes(adb("exec-out", "screencap", "-p", raw=True))
+
+def nodes():
+    adb("shell", "uiautomator", "dump", "/sdcard/u.xml")
+    xml = adb("shell", "cat", "/sdcard/u.xml")
+    found = []
+    for n in re.finditer(r'<node [^>]*?text="([^"]*)"[^>]*?content-desc="([^"]*)"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml):
+        t, d, x1, y1, x2, y2 = n.groups()
+        found.append((t or d, int(x1), int(y1), int(x2), int(y2)))
+    return found
+
+def tap(label, scroll=6, last=False):
+    for _ in range(scroll + 1):
+        hits = [n for n in nodes() if label.lower() in n[0].lower()]
+        if hits:
+            _, x1, y1, x2, y2 = hits[-1 if last else 0]
+            adb("shell", "input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
+            time.sleep(2.5)
+            print("ok  ", label)
+            return True
+        adb("shell", "input", "swipe", "500", "1600", "500", "700", "400")
+        time.sleep(1.5)
+    print("NAO ACHEI", label)
+    return False
+
+def down():
+    adb("shell", "input", "swipe", "500", "1700", "500", "500", "400"); time.sleep(1.5)
+
+def start():
+    adb("shell", "am", "start", "-n", f"{PKG}/.MainActivity"); time.sleep(5)
+
+adb("shell", "appops", "set", PKG, "SYSTEM_ALERT_WINDOW", "allow")
+adb("logcat", "-c")
+start(); shot("01-tutorial")
+tap("PULAR"); shot("02-inicio")
+tap("Fortnite", last=True); shot("03-fortnite"); down(); shot("04-fortnite-extras")
+tap("Jogos", last=True); shot("05-jogos")
+tap("ADICIONAR APP"); shot("06-adicionar")
+tap("Chrome", scroll=4) or tap("Settings", scroll=4); shot("07-biblioteca")
+tap("Sem partidas gravadas"); shot("08-perfil")
+tap("Monitor flutuante"); 
+# o interruptor fica à direita do texto
+for n in nodes():
+    if n[0].startswith("Monitor flutuante"):
+        adb("shell", "input", "tap", "900", str((n[2] + n[4]) // 2 + 20)); time.sleep(2)
+shot("09-perfil-baixo")
+start()
+for _ in range(5): adb("shell", "input", "swipe", "500", "600", "500", "1900", "200")
+time.sleep(1.5)
+tap("JOGAR", scroll=2); time.sleep(8); shot("10-jogando"); time.sleep(20)
+start(); time.sleep(3); shot("11-depois")
+down(); down(); shot("12-historico")
+tap("headline-inexistente", scroll=0)
+tap(" s · sem FPS", scroll=1); shot("13-sessao"); tap("OK", scroll=0)
+tap("Celular", last=True); shot("14-celular")
+tap("Ajustes", last=True); shot("15-ajustes"); down(); down(); shot("16-ajustes-monitor")
+tap("Jogos", last=True); tap("DIAGN"); time.sleep(3); shot("17-diagnostico")
+
+log = adb("logcat", "-d")
+(out / "logcat.txt").write_text(log)
+crash = [l for l in log.splitlines() if "AndroidRuntime" in l or ("FATAL" in l and PKG in l)]
+(out / "erros.txt").write_text("\n".join(crash))
+print("LINHAS DE ERRO:", len(crash))
+print("\n".join(crash[:60]))

@@ -1,0 +1,74 @@
+package com.neh.nexora;
+
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
+import android.graphics.drawable.Drawable;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
+/** Biblioteca: quais apps instalados são jogos. */
+final class Games {
+    static final class Game {
+        final String pkg, name;
+        final Drawable icon;
+
+        Game(String pkg, String name, Drawable icon) {
+            this.pkg = pkg;
+            this.name = name;
+            this.icon = icon;
+        }
+    }
+
+    /** games = true devolve a biblioteca; false devolve os apps que ficaram de fora. */
+    static List<Game> list(Context c, boolean games) {
+        PackageManager pm = c.getPackageManager();
+        SharedPreferences p = c.getSharedPreferences("nexora", Context.MODE_PRIVATE);
+        Set<String> added = p.getStringSet("added_games", new HashSet<>());
+        Set<String> hidden = p.getStringSet("hidden_games", new HashSet<>());
+        List<Game> out = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        Intent launcher = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+        for (ResolveInfo r : pm.queryIntentActivities(launcher, 0)) {
+            ApplicationInfo a = r.activityInfo.applicationInfo;
+            if (a.packageName.equals(c.getPackageName()) || !seen.add(a.packageName)) continue;
+            @SuppressWarnings("deprecation")
+            boolean flagged = a.category == ApplicationInfo.CATEGORY_GAME || (a.flags & ApplicationInfo.FLAG_IS_GAME) != 0;
+            boolean game = !hidden.contains(a.packageName)
+                    && (flagged || added.contains(a.packageName) || a.packageName.equals(Tweaks.FORTNITE));
+            if (game == games) out.add(new Game(a.packageName, a.loadLabel(pm).toString(), a.loadIcon(pm)));
+        }
+        out.sort((x, y) -> x.pkg.equals(Tweaks.FORTNITE) ? -1 : y.pkg.equals(Tweaks.FORTNITE) ? 1
+                : x.name.compareToIgnoreCase(y.name));
+        return out;
+    }
+
+    static void set(Context c, String pkg, boolean inLibrary) {
+        SharedPreferences p = c.getSharedPreferences("nexora", Context.MODE_PRIVATE);
+        Set<String> added = new HashSet<>(p.getStringSet("added_games", new HashSet<>()));
+        Set<String> hidden = new HashSet<>(p.getStringSet("hidden_games", new HashSet<>()));
+        if (inLibrary) {
+            added.add(pkg);
+            hidden.remove(pkg);
+        } else {
+            added.remove(pkg);
+            hidden.add(pkg);
+        }
+        p.edit().putStringSet("added_games", added).putStringSet("hidden_games", hidden).apply();
+    }
+
+    static String name(Context c, String pkg) {
+        try {
+            PackageManager pm = c.getPackageManager();
+            return pm.getApplicationInfo(pkg, 0).loadLabel(pm).toString();
+        } catch (PackageManager.NameNotFoundException e) {
+            return pkg;
+        }
+    }
+}

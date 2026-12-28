@@ -80,28 +80,53 @@ final class Tweaks {
 
     /** percent = 100 desliga o downscale; fps = 0 não limita. */
     boolean applyGame(int percent, int fps, boolean androidPerformance) {
+        return applyGame(FORTNITE, percent, fps, androidPerformance);
+    }
+
+    /** Perfil de outro jogo da biblioteca. Sem nada escolhido, desfaz o que este app tinha aplicado. */
+    boolean applyProfile(String pkg, int percent, int fps, boolean androidPerformance) {
+        if (!pkg.matches("[A-Za-z0-9_.]+")) return false;
+        java.util.Set<String> touched = new java.util.HashSet<>(prefs.getStringSet("touched", new java.util.HashSet<>()));
+        boolean wants = percent < 100 || fps > 0 || androidPerformance;
+        if (!wants && !touched.contains(pkg)) return true;
+        if (!wants) {
+            touched.remove(pkg);
+            prefs.edit().putStringSet("touched", touched).apply();
+            sh("am force-stop " + pkg);
+            return resetGame(pkg);
+        }
+        touched.add(pkg);
+        prefs.edit().putStringSet("touched", touched).apply();
+        return applyGame(pkg, percent, fps, androidPerformance);
+    }
+
+    private boolean resetGame(String pkg) {
+        return accepted(sh("cmd game reset " + pkg)) || accepted(sh("cmd game downscale disable " + pkg));
+    }
+
+    private boolean applyGame(String pkg, int percent, int fps, boolean androidPerformance) {
         String scale = percent >= 100 ? "disable" : String.format(Locale.US, "%.2f", percent / 100f);
-        sh("am force-stop " + FORTNITE);
-        sh("cmd game reset " + FORTNITE);
+        sh("am force-stop " + pkg);
+        sh("cmd game reset " + pkg);
         if (androidPerformance) {
             // Modo do próprio Android: o fabricante/jogo decide o que muda.
-            boolean ok = accepted(sh("cmd game mode performance " + FORTNITE));
-            sh("cmd game list-modes " + FORTNITE);
+            boolean ok = accepted(sh("cmd game mode performance " + pkg));
+            sh("cmd game list-modes " + pkg);
             return ok;
         }
         String fpsArg = fps > 0 ? " --fps " + fps : "";
         // Android 14 ou mais novo.
-        if (accepted(sh("cmd game mode custom " + FORTNITE))) {
-            boolean ok = accepted(sh("cmd game set --downscale " + scale + fpsArg + " " + FORTNITE));
-            sh("cmd game list-configs " + FORTNITE);
+        if (accepted(sh("cmd game mode custom " + pkg))) {
+            boolean ok = accepted(sh("cmd game set --downscale " + scale + fpsArg + " " + pkg));
+            sh("cmd game list-configs " + pkg);
             return ok;
         }
         // Android 13: os ajustes ficam dentro do modo "performance".
-        if (accepted(sh("cmd game set --mode performance --downscale " + scale + fpsArg + " " + FORTNITE))) {
-            return accepted(sh("cmd game mode performance " + FORTNITE));
+        if (accepted(sh("cmd game set --mode performance --downscale " + scale + fpsArg + " " + pkg))) {
+            return accepted(sh("cmd game mode performance " + pkg));
         }
         // Android 12: só existe a resolução interna, sem limite de FPS.
-        return accepted(sh("cmd game downscale " + scale + " " + FORTNITE)) && fps == 0;
+        return accepted(sh("cmd game downscale " + scale + " " + pkg)) && fps == 0;
     }
 
     /** O "cmd game" nem sempre devolve código de erro, então também olha o texto. */
@@ -232,9 +257,8 @@ final class Tweaks {
         String density = prefs.getString("old_density", "");
         boolean ok = sh(size.matches("\\d+x\\d+") ? "wm size " + size : "wm size reset").ok();
         ok &= sh(density.matches("\\d+") ? "wm density " + density : "wm density reset").ok();
-        if (!accepted(sh("cmd game reset " + FORTNITE))) {
-            ok &= accepted(sh("cmd game downscale disable " + FORTNITE));
-        }
+        ok &= resetGame(FORTNITE);
+        for (String pkg : prefs.getStringSet("touched", new java.util.HashSet<>())) ok &= resetGame(pkg);
         ok &= restoreSetting("system", "min_refresh_rate");
         ok &= restoreSetting("system", "peak_refresh_rate");
         ok &= restoreSetting("global", "disable_window_blur");
@@ -246,7 +270,7 @@ final class Tweaks {
         ok &= restoreSetting("global", "low_power");
         if (prefs.getBoolean("gms", false)) ok &= disableGms(false);
         if (ok) {
-            prefs.edit().remove("old_size").remove("old_density")
+            prefs.edit().remove("old_size").remove("old_density").remove("touched")
                     .putBoolean("gms", false).putBoolean("hz", false).putBoolean("blur", false).apply();
         }
         return ok;
