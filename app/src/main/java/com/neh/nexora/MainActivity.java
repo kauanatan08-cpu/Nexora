@@ -249,7 +249,7 @@ public class MainActivity extends Activity {
     /** Cada página: título e textos em pares {nome, explicação}. Para mudar o tutorial, edite aqui. */
     private static final String[][] TUTORIAL = {
             {"Bem-vindo",
-                    "O que é", "O Nexora ajusta a tela e o modo de jogo do celular para o Fortnite.",
+                    "O que é", "O Nexora ajusta e mede o desempenho dos seus jogos, com foco no Fortnite.",
                     "Precisa do Shizuku", "É ele que deixa o app mudar essas configurações, sem root.",
                     "Dá para desfazer", "O botão Restaurar volta o celular ao normal."},
             {"Shizuku",
@@ -263,6 +263,11 @@ public class MainActivity extends Activity {
                     "Limite de FPS", "Um número que o celular mantém é melhor que um alto que oscila.",
                     "Resolução da tela e DPI", "Mudam o celular inteiro. Continuam até você restaurar.",
                     "Aplicar e jogar", "Os ajustes só valem depois de tocar neste botão."},
+            {"Aba Jogos",
+                    "Biblioteca", "Mostra seus jogos. Se faltar algum, use Adicionar app.",
+                    "Perfil e partidas", "Cada jogo tem o próprio perfil, histórico e comparação.",
+                    "Sem Shizuku", "Grava temperatura, RAM e duração. FPS só com Shizuku.",
+                    "Encerrar a partida", "Volte ao Nexora ou segure no monitor."},
             {"Extras",
                     "Medidor de FPS", "Mostra FPS e temperatura no jogo. Arraste para mover, segure para encerrar.",
                     "Limpeza profunda", "Atenção: alarmes e avisos dos apps fechados param até abrir de novo.",

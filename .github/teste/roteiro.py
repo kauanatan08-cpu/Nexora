@@ -67,6 +67,38 @@ tap("Celular", last=True); shot("14-celular")
 tap("Ajustes", last=True); shot("15-ajustes"); down(); down(); shot("16-ajustes-monitor")
 tap("Jogos", last=True); tap("DIAGN"); time.sleep(3); shot("17-diagnostico")
 
+# ---------------- com Shizuku
+def shizuku():
+    path = adb("shell", "pm", "path", "moe.shizuku.privileged.api").strip()
+    if not path:
+        print("NAO ACHEI Shizuku instalado"); return False
+    lib = path.split(":", 1)[1].rsplit("/", 1)[0] + "/lib/x86_64/libshizuku.so"
+    print(adb("shell", lib)[-600:]); time.sleep(5)
+    return True
+
+if shizuku():
+    adb("shell", "am", "force-stop", PKG); start()
+    tap("Início", last=True)
+    tap("permitir o Shizuku", scroll=2); time.sleep(2); shot("20-permissao")
+    tap("Allow all the time", scroll=0) or tap("Allow", scroll=0); time.sleep(4); shot("21-conectado")
+    tap("Jogos", last=True)
+    tap("Chrome", scroll=2)
+    tap("JOGAR", scroll=2); time.sleep(5)
+    for i in range(30):  # gera quadros rolando uma página
+        if i == 0: adb("shell", "am", "start", "-a", "android.intent.action.VIEW", "-d", "chrome://version", "com.android.chrome"); time.sleep(4)
+        adb("shell", "input", "swipe", "500", "1500", "500", "700", "250")
+        adb("shell", "input", "swipe", "500", "700", "500", "1500", "250")
+        if i == 15: shot("22-medindo")
+    start(); time.sleep(4); down(); down(); shot("23-historico")
+    tap("FPS", scroll=0, last=True); shot("24-sessao"); tap("OK", scroll=0)
+    tap("Jogos", last=True); tap("DIAGN"); time.sleep(4); shot("25-diagnostico"); tap("OK", scroll=0)
+    tap("PROCESSOS"); time.sleep(5); shot("26-processos"); adb("shell", "input", "keyevent", "4"); time.sleep(1)
+    tap("Fortnite", last=True); tap("Recomendado"); tap("APLICAR", scroll=4); time.sleep(8); shot("27-aplicar")
+    tap("OK", scroll=0); start(); tap("Fortnite", last=True); tap("VER RELAT", scroll=5); shot("28-relatorio"); tap("OK", scroll=0)
+    tap("RESTAURAR PADR", scroll=2); time.sleep(6); shot("29-restaurado")
+    (out / "tela.txt").write_text(adb("shell", "wm", "size") + adb("shell", "wm", "density")
+                                  + adb("shell", "dumpsys", "SurfaceFlinger", "--list")[:1500])
+
 log = adb("logcat", "-d")
 lines = log.splitlines()
 crash = [l for i, l in enumerate(lines) if any("FATAL EXCEPTION" in x for x in lines[max(0, i - 25):i + 1]) and "AndroidRuntime" in l]

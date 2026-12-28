@@ -74,7 +74,7 @@ final class Monitor {
             } catch (Exception ignored) {
             }
         }
-        return best;
+        return best > 0 ? best : -1;
     }
 
     /** Sensores de temperatura do sistema (só com Shizuku). */

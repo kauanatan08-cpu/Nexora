@@ -157,8 +157,8 @@ public class MeterService extends Service {
         SharedPreferences p = getSharedPreferences("nexora", MODE_PRIVATE);
         List<String> parts = new ArrayList<>();
         boolean estimated = FpsEngine.ESTIMATED.equals(engine.method());
-        if (p.getBoolean("hud_fps", true)) parts.add((fps > 0 ? (estimated ? "~" : "") + fps : "--") + " FPS");
-        if (p.getBoolean("hud_ft", false)) {
+        if (p.getBoolean("hud_fps", true) && Shell.allowed()) parts.add((fps > 0 ? (estimated ? "~" : "") + fps : "--") + " FPS");
+        if (p.getBoolean("hud_ft", false) && Shell.allowed()) {
             parts.add(fps > 0 && !estimated ? String.format(Locale.US, "%.1f ms", 1000.0 / fps) : "-- ms");
         }
         if (p.getBoolean("hud_temp", true)) parts.add(String.format(Locale.US, "%.0f°", temp));

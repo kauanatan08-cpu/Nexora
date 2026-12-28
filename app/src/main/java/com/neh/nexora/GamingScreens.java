@@ -290,14 +290,14 @@ final class GamingScreens {
             android.os.SystemClock.sleep(700);
             int cpu = m.cpuUsage(), mhz = Monitor.cpuMhz();
             android.app.ActivityManager.MemoryInfo ram = m.memory();
-            out.append(String.format(Locale.US, "RAM livre: %.1f de %.1f GB%s\n", ram.availMem / 1e9,
+            out.append(String.format(new Locale("pt", "BR"), "RAM livre: %.1f de %.1f GB%s\n", ram.availMem / 1e9,
                     ram.totalMem / 1e9, ram.lowMemory ? " (baixa)" : ""));
             out.append("Uso de CPU: ").append(cpu < 0 ? "precisa do Shizuku" : cpu + "%").append('\n');
             out.append("Núcleo mais rápido: ").append(mhz < 0 ? "não informado" : mhz + " MHz").append('\n');
-            out.append("Bateria: ").append(m.batteryTemp()).append(" °C\n");
+            out.append("Bateria: ").append(String.format(new Locale("pt", "BR"), "%.1f", m.batteryTemp())).append(" °C\n");
             out.append("Estado térmico: ").append(Monitor.thermalName(m.thermalStatus())).append('\n');
             float h = m.headroom();
-            if (h >= 0) out.append(String.format(Locale.US, "Próximo do limite térmico: %.0f%%\n", h * 100));
+            if (h >= 0) out.append(String.format(new Locale("pt", "BR"), "Próximo do limite térmico: %.0f%%\n", h * 100));
             out.append("Tela: ").append(Math.round(a.display().getRefreshRate())).append(" Hz (não é o FPS do jogo)\n");
             String sensors = Monitor.sensors();
             if (!sensors.isEmpty()) out.append("\nSensores:\n").append(sensors);
