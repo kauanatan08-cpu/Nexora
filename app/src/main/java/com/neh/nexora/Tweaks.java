@@ -101,7 +101,10 @@ final class Tweaks {
     }
 
     private boolean resetGame(String pkg) {
-        return accepted(sh("cmd game reset " + pkg)) || accepted(sh("cmd game downscale disable " + pkg));
+        Shell.Result r = sh("cmd game reset " + pkg);
+        // Jogo desinstalado: não há o que desfazer.
+        return accepted(r) || r.out.contains("is not found")
+                || accepted(sh("cmd game downscale disable " + pkg));
     }
 
     private boolean applyGame(String pkg, int percent, int fps, boolean androidPerformance) {
