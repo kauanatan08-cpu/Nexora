@@ -18,7 +18,7 @@ final class FpsEngine {
     private long lastFrame;
     private int silent;
     private boolean timestats;
-    private long lastTimestats;
+    private long lastTimestats, lastSearch;
 
     /** Quadros e soma dos tempos desde a última leitura de take(). */
     private int frames;
@@ -29,17 +29,17 @@ final class FpsEngine {
         this.pkg = pkg.matches("[A-Za-z0-9_.]+") ? pkg : "invalid";
     }
 
-    String layer() {
-        return layer;
-    }
-
     String method() {
         return method;
     }
 
     void poll() {
         if (!Shell.allowed()) return;
-        if (layer == null) layer = findLayer();
+        // Procurar a camada custa vários comandos: com a tela parada, no máximo a cada 2 s.
+        if (layer == null && System.nanoTime() - lastSearch >= 2_000_000_000L) {
+            lastSearch = System.nanoTime();
+            layer = findLayer();
+        }
         boolean got = layer != null && readLatency(layer);
         if (got) {
             silent = 0;

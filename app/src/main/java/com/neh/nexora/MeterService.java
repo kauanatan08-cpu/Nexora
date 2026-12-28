@@ -115,10 +115,7 @@ public class MeterService extends Service {
 
     private void tick() {
         if (!alive) return;
-        long before = SystemClock.elapsedRealtime();
         engine.poll();
-        android.util.Log.d("Nexora", "leitura " + (SystemClock.elapsedRealtime() - before) + " ms, quadros "
-                + engine.stats.count() + ", segundos com FPS " + session.series.size() + ", camada " + engine.layer());
         long now = SystemClock.elapsedRealtime();
         if (now - lastSample >= 1000) {
             lastSample = now;
