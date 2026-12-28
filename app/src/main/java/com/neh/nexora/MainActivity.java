@@ -70,6 +70,8 @@ public class MainActivity extends Activity {
     private Tweaks tweaks;
     private int tab;
     private boolean busy;
+    /** Página do tutorial; -1 quando ele está fechado. */
+    private int step = -1;
     private ScrollView scroller;
     private AlertDialog countdown;
     private Runnable countStep;
@@ -90,7 +92,11 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         tweaks = new Tweaks(this);
-        if (state != null) tab = state.getInt("tab");
+        if (!tweaks.prefs.getBoolean("tutorial_done", false)) step = 0;
+        if (state != null) {
+            tab = state.getInt("tab");
+            step = state.getInt("step", step);
+        }
         Shell.onChange = () -> main.post(() -> refresh.run());
         Shizuku.addBinderReceivedListenerSticky(binder);
         Shizuku.addBinderDeadListener(dead);
@@ -102,6 +108,7 @@ public class MainActivity extends Activity {
     protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
         out.putInt("tab", tab);
+        out.putInt("step", step);
     }
 
     @Override
@@ -209,10 +216,11 @@ public class MainActivity extends Activity {
             });
             nav.addView(item, new LinearLayout.LayoutParams(0, dp(44), 1));
         }
-        root.addView(nav);
+        if (step < 0) root.addView(nav);
 
         refresh = () -> {};
-        if (tab == 0) home(page);
+        if (step >= 0) tutorial(page);
+        else if (tab == 0) home(page);
         else if (tab == 1) game(page);
         else if (tab == 2) device(page);
         else settings(page);
@@ -225,6 +233,92 @@ public class MainActivity extends Activity {
         page.setAlpha(0);
         page.animate().alpha(1).setDuration(220).start();
         refresh.run();
+    }
+
+    // ---------------------------------------------------------------- Tutorial
+
+    /** Cada página: título e textos em pares {nome, explicação}. Para mudar o tutorial, edite aqui. */
+    private static final String[][] TUTORIAL = {
+            {"Bem-vindo",
+                    "O que é", "O Nexora ajusta a tela e o modo de jogo do celular para o Fortnite.",
+                    "Precisa do Shizuku", "É ele que deixa o app mudar essas configurações, sem root.",
+                    "Dá para desfazer", "O botão Restaurar volta o celular ao normal."},
+            {"Shizuku",
+                    "1. Instalar", "Baixe o app Shizuku.",
+                    "2. Opções do desenvolvedor", "Em Configurações > Sobre o telefone, toque 7 vezes em Número da versão.",
+                    "3. Iniciar", "Com Wi-Fi ligado, ative a Depuração sem fio. No Shizuku, faça o pareamento e toque em Iniciar.",
+                    "4. Permitir", "Volte aqui e toque em Permitir. Depois de reiniciar o celular, inicie o Shizuku de novo."},
+            {"Aba Jogo",
+                    "Presets", "Recomendado, Performance e Equilíbrio já vêm prontos. Manual deixa você escolher.",
+                    "Resolução interna", "Quanto menor, mais leve e mais borrado.",
+                    "Limite de FPS", "Um número que o celular mantém é melhor que um alto que oscila.",
+                    "Resolução da tela e DPI", "Mudam o celular inteiro. Continuam até você restaurar.",
+                    "Aplicar e jogar", "Os ajustes só valem depois de tocar neste botão."},
+            {"Extras",
+                    "Medidor de FPS", "Mostra FPS e temperatura no jogo. Arraste para mover, segure para fechar.",
+                    "Limpeza profunda", "Atenção: alarmes e avisos dos apps fechados param até abrir de novo.",
+                    "Compilação AOT", "Pode demorar alguns minutos para aplicar."},
+            {"Pronto",
+                    "Deu algo errado?", "Toque em Restaurar padrão. Ver relatório mostra o que o celular aceitou.",
+                    "Fortnite reclamou da depuração?", "Desligue a depuração depois de aplicar. Os ajustes ficam, mas o medidor para.",
+                    "Do seu jeito", "Em Ajustes você troca o papel de parede, a cor e o vidro."}};
+
+    private void tutorial(LinearLayout page) {
+        int current = Math.min(step, TUTORIAL.length - 1);
+        String[] content = TUTORIAL[current];
+        title(page, content[0], "PASSO " + (current + 1) + " DE " + TUTORIAL.length);
+        LinearLayout box = card(page);
+        for (int i = 1; i < content.length; i += 2) {
+            box.addView(Ui.text(this, content[i], 15, Ui.TEXT, 700, 0), lp(-1, -2, dp(12)));
+            box.addView(Ui.text(this, content[i + 1], 13, Ui.MUTED, 500, 0), lp(-1, -2, dp(3)));
+        }
+        box.addView(new View(this), lp(-1, dp(10), 0));
+
+        if (current == 1) {
+            page.addView(new Ui.Chips(this, new String[]{"Abrir o Shizuku", "Permitir"}, -1, i -> {
+                if (i == 0) openShizuku();
+                else askShizuku();
+            }), lp(-1, -2, dp(14)));
+            TextView status = shizukuLine();
+            page.addView(status);
+            refresh = () -> status.setText(Shell.status());
+        }
+
+        page.addView(Ui.button(this, current == TUTORIAL.length - 1 ? "COMEÇAR" : "PRÓXIMO", v -> {
+            if (step >= TUTORIAL.length - 1) closeTutorial();
+            else {
+                step++;
+                build();
+            }
+        }));
+        LinearLayout links = new LinearLayout(this);
+        TextView back = Ui.label(this, current > 0 ? "VOLTAR" : "");
+        back.setPadding(0, dp(18), 0, dp(10));
+        back.setOnClickListener(v -> {
+            if (step > 0) {
+                step--;
+                build();
+            }
+        });
+        TextView skip = Ui.label(this, "PULAR");
+        skip.setPadding(0, dp(18), 0, dp(10));
+        skip.setOnClickListener(v -> closeTutorial());
+        links.addView(back, new LinearLayout.LayoutParams(0, -2, 1));
+        links.addView(skip, new LinearLayout.LayoutParams(0, -2, 1));
+        page.addView(links);
+    }
+
+    private void closeTutorial() {
+        tweaks.prefs.edit().putBoolean("tutorial_done", true).apply();
+        step = -1;
+        tab = 0;
+        build();
+    }
+
+    private void openShizuku() {
+        Intent i = getPackageManager().getLaunchIntentForPackage("moe.shizuku.privileged.api");
+        if (i == null) alert("Shizuku não instalado", "Procure por Shizuku na Play Store e instale.");
+        else startActivity(i);
     }
 
     /** Grupo de itens dentro de um cartão de vidro. */
@@ -674,6 +768,10 @@ public class MainActivity extends Activity {
                             .setOnCancelListener(d -> revert("gms", true))
                             .show();
                 });
+        page.addView(new Ui.Chips(this, new String[]{"Ver o tutorial de novo"}, -1, i -> {
+            step = 0;
+            build();
+        }), lp(-1, -2, dp(14)));
         page.addView(Ui.button(this, "RESTAURAR TUDO", v -> restore()));
         page.addView(shizukuLine());
         TextView credits = Ui.label(this, "Nexora " + BuildConfig.VERSION_NAME + "\ncriado por neh\nKauan Natan");
