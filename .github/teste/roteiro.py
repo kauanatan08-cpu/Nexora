@@ -20,6 +20,12 @@ def nodes():
         found.append((t or d, int(x1), int(y1), int(x2), int(y2)))
     return found
 
+def swipe(y1, y2, ms=400):
+    """Posições em fração da altura, porque a resolução muda durante o teste."""
+    sizes = re.findall(r"(\d+)x(\d+)", adb("shell", "wm", "size"))
+    w, h = map(int, sizes[-1])
+    adb("shell", "input", "swipe", str(w // 2), str(int(h * y1)), str(w // 2), str(int(h * y2)), str(ms))
+
 def tap(label, scroll=6, last=False):
     for _ in range(scroll + 1):
         hits = [n for n in nodes() if label.lower() in n[0].lower()]
@@ -29,13 +35,13 @@ def tap(label, scroll=6, last=False):
             time.sleep(2.5)
             print("ok  ", label)
             return True
-        adb("shell", "input", "swipe", "500", "1600", "500", "700", "400")
+        swipe(0.67, 0.29, 400)
         time.sleep(1.5)
     print("NAO ACHEI", label)
     return False
 
 def down():
-    adb("shell", "input", "swipe", "500", "1700", "500", "500", "400"); time.sleep(1.5)
+    swipe(0.71, 0.21, 400); time.sleep(1.5)
 
 def start():
     adb("shell", "am", "start", "-n", f"{PKG}/.MainActivity"); time.sleep(5)
@@ -56,7 +62,7 @@ for n in nodes():
         adb("shell", "input", "tap", "900", str((n[2] + n[4]) // 2 + 20)); time.sleep(2)
 shot("09-perfil-baixo")
 start()
-for _ in range(5): adb("shell", "input", "swipe", "500", "600", "500", "1900", "200")
+for _ in range(5): swipe(0.25, 0.79, 200)
 time.sleep(1.5)
 tap("JOGAR", scroll=2); time.sleep(8); shot("10-jogando"); time.sleep(20)
 start(); time.sleep(3); shot("11-depois")
@@ -88,12 +94,12 @@ if shizuku():
     for n in nodes():
         if n[0].startswith("Monitor flutuante"):
             adb("shell", "input", "tap", "900", str((n[2] + n[4]) // 2 + 20)); time.sleep(2)
-    for _ in range(5): adb("shell", "input", "swipe", "500", "600", "500", "1900", "200")
+    for _ in range(5): swipe(0.25, 0.79, 200)
     time.sleep(1.5)
     tap("JOGAR", scroll=2); time.sleep(6)
     for i in range(40):
-        adb("shell", "input", "swipe", "500", "1600", "500", "900", "300")
-        adb("shell", "input", "swipe", "500", "900", "500", "1600", "300")
+        swipe(0.67, 0.38, 300)
+        swipe(0.38, 0.67, 300)
         if i == 20: shot("22-medindo")
     start(); time.sleep(4); down(); down(); shot("23-historico")
     tap(" s · ", scroll=2); shot("24-sessao"); tap("OK", scroll=0)
@@ -106,6 +112,9 @@ if shizuku():
                                   + adb("shell", "dumpsys", "SurfaceFlinger", "--list")[:1500])
 
 log = adb("logcat", "-d")
+reads = [l.split("Nexora  : ")[-1] for l in log.splitlines() if "leitura " in l and "Nexora" in l]
+print("LEITURAS:", len(reads))
+print("\n".join("LEITURA " + r for r in reads[-45:]))
 lines = log.splitlines()
 crash = [l for i, l in enumerate(lines) if any("FATAL EXCEPTION" in x for x in lines[max(0, i - 25):i + 1]) and "AndroidRuntime" in l]
 (out / "erros.txt").write_text("\n".join(crash))

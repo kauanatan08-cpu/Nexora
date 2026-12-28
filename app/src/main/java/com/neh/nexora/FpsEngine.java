@@ -29,6 +29,10 @@ final class FpsEngine {
         this.pkg = pkg.matches("[A-Za-z0-9_.]+") ? pkg : "invalid";
     }
 
+    String layer() {
+        return layer;
+    }
+
     String method() {
         return method;
     }
