@@ -1,29 +1,38 @@
 plugins { id 'com.android.application' }
 
+// Oficial = build feito no repositório do autor, com a chave privada dele (guardada fora do código).
+// Qualquer outro build sai como um app separado, com o id e o nome do gradle.properties.
+def oficial = System.getenv('NEXORA_OFICIAL') == '1'
+def chave = System.getenv('NEXORA_KEYSTORE_FILE')
+
 android {
     namespace 'com.neh.nexora'
     compileSdk 35
 
     defaultConfig {
-        applicationId 'com.neh.nexora'
+        applicationId oficial ? 'com.neh.nexora' : project.property('appId')
+        resValue 'string', 'app_name', oficial ? 'Nexora' : project.property('appName')
+        manifestPlaceholders = [appIcon: oficial ? '@mipmap/ic_launcher' : '@drawable/ic_derivado']
         minSdk 30
         targetSdk 35
         // Para lançar versão nova: aumente os dois.
-        versionCode 7
-        versionName '2.1.0-beta'
+        versionCode 8
+        versionName '2.1.1-beta'
     }
     signingConfigs {
-        // Chave de testes. Antes de publicar o app, crie outra e não deixe no repositório.
-        nexora {
-            storeFile file('nexora.keystore')
-            storePassword 'nexora-beta'
-            keyAlias 'nexora'
-            keyPassword 'nexora-beta'
+        if (chave) {
+            propria {
+                storeFile file(chave)
+                storePassword System.getenv('NEXORA_SENHA')
+                keyAlias 'nexora'
+                keyPassword System.getenv('NEXORA_SENHA')
+            }
         }
     }
     buildTypes {
         release {
-            signingConfig signingConfigs.nexora
+            // Sem chave própria, assina com a chave de depuração da máquina.
+            signingConfig chave ? signingConfigs.propria : signingConfigs.debug
             minifyEnabled false
         }
     }

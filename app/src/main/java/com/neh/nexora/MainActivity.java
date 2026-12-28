@@ -184,7 +184,7 @@ public class MainActivity extends Activity {
         ImageView logo = new ImageView(this);
         logo.setImageBitmap(themedLogo());
         top.addView(logo, new FrameLayout.LayoutParams(dp(42), dp(42), Gravity.CENTER_VERTICAL));
-        top.addView(Ui.text(this, "NEXORA", 14, Ui.TEXT, 500, .65f),
+        top.addView(Ui.text(this, getString(R.string.app_name).toUpperCase(Locale.ROOT), 14, Ui.TEXT, 500, .65f),
                 new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
         top.addView(Ui.label(this, BuildConfig.VERSION_NAME.replace("-beta", "")),
                 new FrameLayout.LayoutParams(-2, -2, Gravity.END | Gravity.CENTER_VERTICAL));

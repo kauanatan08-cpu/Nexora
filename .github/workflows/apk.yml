@@ -14,8 +14,27 @@ jobs:
         with: { distribution: temurin, java-version: '17' }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.11.1' }
+      - name: Preparar a assinatura
+        env:
+          KEYSTORE: ${{ secrets.NEXORA_KEYSTORE }}
+          SENHA: ${{ secrets.NEXORA_SENHA }}
+        run: |
+          if [ -n "$KEYSTORE" ] && [ -n "$SENHA" ]; then
+            printf '%s' "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/chave.p12"
+            echo "NEXORA_KEYSTORE_FILE=$RUNNER_TEMP/chave.p12" >> "$GITHUB_ENV"
+            echo "NEXORA_SENHA=$SENHA" >> "$GITHUB_ENV"
+          fi
+          if [ "$GITHUB_REPOSITORY" = "kauanatan08-cpu/Nexora" ]; then
+            if [ -n "$KEYSTORE" ] && [ -n "$SENHA" ]; then
+              echo "NEXORA_OFICIAL=1" >> "$GITHUB_ENV"
+            else
+              echo "::warning::Sem os segredos da chave: o APK não será publicado."
+              echo "PUBLICAR=0" >> "$GITHUB_ENV"
+            fi
+          fi
       - run: gradle :app:assembleRelease --no-daemon
       - name: Publicar o APK
+        if: env.PUBLICAR != '0'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
