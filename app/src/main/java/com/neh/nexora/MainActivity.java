@@ -463,6 +463,7 @@ public class MainActivity extends Activity {
         int width = tweaks.prefs.getInt("width", 0), dpi = tweaks.prefs.getInt("dpi", 0);
         boolean clean = tweaks.prefs.getBoolean("clean", false);
         boolean[] extras = {true};
+        boolean[] gameOk = {true};
         boolean android = tweaks.prefs.getBoolean("android_mode", false);
         boolean deep = tweaks.prefs.getBoolean("deep", false);
         boolean meter = tweaks.prefs.getBoolean("meter", false);
@@ -470,7 +471,7 @@ public class MainActivity extends Activity {
         stopService(new Intent(this, MeterService.class));
         job(() -> {
             boolean screen = tweaks.applyScreen(width, dpi);
-            boolean game = tweaks.applyGame(scale, fps, android);
+            gameOk[0] = tweaks.applyGame(scale, fps, android);
             extras[0] = tweaks.applyExtras();
             if (deep) tweaks.deepClean(keep);
             if (clean || deep) tweaks.cleanRam();
@@ -478,13 +479,17 @@ public class MainActivity extends Activity {
                 extras[0] &= tweaks.allowOverlay(getPackageName());
                 SystemClock.sleep(500);
             }
-            return screen && game;
+            return screen;
         }, ok -> {
             if (!ok) {
                 alert("O celular recusou um comando", tweaks.report());
                 return;
             }
-            if (!extras[0]) toast("Algum extra foi recusado. Veja o relatório.");
+            if (!gameOk[0]) {
+                toast("Este Android recusou parte do ajuste do jogo. Veja o relatório.");
+            } else if (!extras[0]) {
+                toast("Algum extra foi recusado. Veja o relatório.");
+            }
             if (meter) startMeter();
             int mode = tweaks.prefs.getInt("launch", 1);
             if (mode == 1) launchGame();

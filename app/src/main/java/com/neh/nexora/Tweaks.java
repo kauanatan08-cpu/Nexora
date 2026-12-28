@@ -85,17 +85,30 @@ final class Tweaks {
         sh("cmd game reset " + FORTNITE);
         if (androidPerformance) {
             // Modo do próprio Android: o fabricante/jogo decide o que muda.
-            Shell.Result p = sh("cmd game mode performance " + FORTNITE);
+            boolean ok = accepted(sh("cmd game mode performance " + FORTNITE));
             sh("cmd game list-modes " + FORTNITE);
-            return p.ok() && !p.out.toLowerCase(Locale.ROOT).contains("not supported");
+            return ok;
         }
-        boolean ok = sh("cmd game mode custom " + FORTNITE).ok();
-        String set = "cmd game set --downscale " + scale + (fps > 0 ? " --fps " + fps : "");
-        Shell.Result r = sh(set + " " + FORTNITE);
-        ok &= r.ok() && !r.out.toLowerCase(Locale.ROOT).contains("error")
-                && !r.out.toLowerCase(Locale.ROOT).contains("exception");
-        sh("cmd game list-configs " + FORTNITE);
-        return ok;
+        String fpsArg = fps > 0 ? " --fps " + fps : "";
+        // Android 14 ou mais novo.
+        if (accepted(sh("cmd game mode custom " + FORTNITE))) {
+            boolean ok = accepted(sh("cmd game set --downscale " + scale + fpsArg + " " + FORTNITE));
+            sh("cmd game list-configs " + FORTNITE);
+            return ok;
+        }
+        // Android 13: os ajustes ficam dentro do modo "performance".
+        if (accepted(sh("cmd game set --mode performance --downscale " + scale + fpsArg + " " + FORTNITE))) {
+            return accepted(sh("cmd game mode performance " + FORTNITE));
+        }
+        // Android 12: só existe a resolução interna, sem limite de FPS.
+        return accepted(sh("cmd game downscale " + scale + " " + FORTNITE)) && fps == 0;
+    }
+
+    /** O "cmd game" nem sempre devolve código de erro, então também olha o texto. */
+    private static boolean accepted(Shell.Result r) {
+        String out = r.out.toLowerCase(Locale.ROOT);
+        return r.ok() && !out.contains("error") && !out.contains("exception") && !out.contains("invalid")
+                && !out.contains("unknown command") && !out.contains("not supported");
     }
 
     /**
@@ -219,7 +232,9 @@ final class Tweaks {
         String density = prefs.getString("old_density", "");
         boolean ok = sh(size.matches("\\d+x\\d+") ? "wm size " + size : "wm size reset").ok();
         ok &= sh(density.matches("\\d+") ? "wm density " + density : "wm density reset").ok();
-        ok &= sh("cmd game reset " + FORTNITE).ok();
+        if (!accepted(sh("cmd game reset " + FORTNITE))) {
+            ok &= accepted(sh("cmd game downscale disable " + FORTNITE));
+        }
         ok &= restoreSetting("system", "min_refresh_rate");
         ok &= restoreSetting("system", "peak_refresh_rate");
         ok &= restoreSetting("global", "disable_window_blur");
