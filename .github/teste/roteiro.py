@@ -68,8 +68,8 @@ tap("Ajustes", last=True); shot("15-ajustes"); down(); down(); shot("16-ajustes-
 tap("Jogos", last=True); tap("DIAGN"); time.sleep(3); shot("17-diagnostico")
 
 log = adb("logcat", "-d")
-(out / "logcat.txt").write_text(log)
-crash = [l for l in log.splitlines() if "AndroidRuntime" in l or ("FATAL" in l and PKG in l)]
+lines = log.splitlines()
+crash = [l for i, l in enumerate(lines) if any("FATAL EXCEPTION" in x for x in lines[max(0, i - 25):i + 1]) and "AndroidRuntime" in l]
 (out / "erros.txt").write_text("\n".join(crash))
 print("LINHAS DE ERRO:", len(crash))
 print("\n".join(crash[:60]))
