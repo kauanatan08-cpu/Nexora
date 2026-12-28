@@ -130,6 +130,8 @@ final class GamingScreens {
 
         history(page, pkg);
         if (!fortnite) {
+            link(page, "VER RELATÓRIO", () -> a.alert("Relatório", a.tweaks.report().isEmpty()
+                    ? "Nada foi aplicado desde que o app abriu." : a.tweaks.report()));
             link(page, "REMOVER DA BIBLIOTECA", () -> {
                 Games.set(a, pkg, false);
                 a.openGame(null);
@@ -149,11 +151,14 @@ final class GamingScreens {
         boolean perf = p.getBoolean(key(pkg, "perf"), false), hz = p.getBoolean(key(pkg, "hz"), false);
         boolean clean = p.getBoolean(key(pkg, "clean"), false);
         boolean wantsShell = scale < 100 || fps > 0 || perf || hz || clean;
-        String profile = perf ? "Performance do Android" : "interna " + scale + "% · "
-                + (fps == 0 ? "FPS livre" : fps + " FPS");
-        Runnable open = () -> a.startSession(pkg, Shell.allowed() ? profile : "sem ajustes",
-                Shell.allowed() && !perf ? fps : 0, p.getBoolean(key(pkg, "dnd"), false),
-                p.getBoolean(key(pkg, "hud"), false), p.getBoolean(key(pkg, "record"), true), true);
+        boolean hud = p.getBoolean(key(pkg, "hud"), false);
+        String custom = "interna " + scale + "% · " + (fps == 0 ? "FPS livre" : fps + " FPS");
+        Runnable open = () -> {
+            boolean android = perf && !a.tweaks.performanceRefused;
+            String profile = !Shell.allowed() ? "sem ajustes" : android ? "Performance do Android" : custom;
+            a.startSession(pkg, profile, Shell.allowed() && !android ? fps : 0, p.getBoolean(key(pkg, "dnd"), false),
+                    hud, p.getBoolean(key(pkg, "record"), true), true);
+        };
         if (!Shell.allowed()) {
             if (wantsShell) a.toast("Sem Shizuku: abrindo sem os ajustes do sistema.");
             open.run();
@@ -165,9 +170,13 @@ final class GamingScreens {
             ok[0] = a.tweaks.applyProfile(pkg, scale, fps, perf);
             if (hz) ok[0] &= a.tweaks.maxRefresh(true, max);
             if (clean) a.tweaks.cleanRam();
+            if (hud) a.tweaks.allowOverlay(a.getPackageName());
             return true;
         }, done -> {
-            if (!ok[0]) a.toast("Parte do perfil foi recusada. Veja o relatório na aba Fortnite.");
+            if (!ok[0]) a.toast("Parte do perfil foi recusada. Veja o relatório no perfil do jogo.");
+            else if (a.tweaks.performanceRefused) {
+                a.toast("Este jogo não aceita o modo performance. Usei os ajustes personalizados.");
+            }
             open.run();
         });
     }

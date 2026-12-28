@@ -600,17 +600,23 @@ public class MainActivity extends Activity {
                 alert("O celular recusou um comando", tweaks.report());
                 return;
             }
-            if (!gameOk[0]) {
+            if (android && tweaks.performanceRefused) {
+                toast("O Fortnite não aceitou o modo performance. Usei os ajustes personalizados.");
+            } else if (!gameOk[0]) {
                 toast("Este Android recusou parte do ajuste do jogo. Veja o relatório.");
             } else if (!extras[0]) {
                 toast("Algum extra foi recusado. Veja o relatório.");
             }
             int mode = tweaks.prefs.getInt("launch", 1);
-            Runnable go = () -> startSession(Tweaks.FORTNITE, profile, android ? 0 : fps, false, meter, record, true);
+            boolean used = android && !tweaks.performanceRefused;
+            String shown = android && !used ? "interna " + scale + "% · " + (fps == 0 ? "FPS livre" : fps + " FPS")
+                    : profile;
+            int limit = used ? 0 : fps;
+            Runnable go = () -> startSession(Tweaks.FORTNITE, shown, limit, false, meter, record, true);
             if (mode == 1) go.run();
             else if (mode == 2) startCountdown(tweaks.prefs.getInt("seconds", 10), go);
             else {
-                startSession(Tweaks.FORTNITE, profile, android ? 0 : fps, false, meter, record, false);
+                startSession(Tweaks.FORTNITE, shown, limit, false, meter, record, false);
                 toast("Aplicado. Abra o Fortnite quando quiser.");
             }
         });

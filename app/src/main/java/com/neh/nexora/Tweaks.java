@@ -14,6 +14,8 @@ final class Tweaks {
 
     final SharedPreferences prefs;
     private final StringBuilder log = new StringBuilder();
+    /** O último jogo recusou o modo performance e recebeu os ajustes personalizados. */
+    boolean performanceRefused;
 
     Tweaks(Context c) {
         prefs = c.getSharedPreferences("nexora", Context.MODE_PRIVATE);
@@ -86,6 +88,7 @@ final class Tweaks {
     /** Perfil de outro jogo da biblioteca. Sem nada escolhido, desfaz o que este app tinha aplicado. */
     boolean applyProfile(String pkg, int percent, int fps, boolean androidPerformance) {
         if (!pkg.matches("[A-Za-z0-9_.]+")) return false;
+        performanceRefused = false;
         java.util.Set<String> touched = new java.util.HashSet<>(prefs.getStringSet("touched", new java.util.HashSet<>()));
         boolean wants = percent < 100 || fps > 0 || androidPerformance;
         if (!wants && !touched.contains(pkg)) return true;
@@ -111,11 +114,15 @@ final class Tweaks {
         String scale = percent >= 100 ? "disable" : String.format(Locale.US, "%.2f", percent / 100f);
         sh("am force-stop " + pkg);
         sh("cmd game reset " + pkg);
+        performanceRefused = false;
         if (androidPerformance) {
             // Modo do próprio Android: o fabricante/jogo decide o que muda.
             boolean ok = accepted(sh("cmd game mode performance " + pkg));
             sh("cmd game list-modes " + pkg);
-            return ok;
+            if (ok) return true;
+            // Muitos jogos não têm esse modo: segue com os ajustes personalizados.
+            performanceRefused = true;
+            if (percent >= 100 && fps == 0) return true;
         }
         String fpsArg = fps > 0 ? " --fps " + fps : "";
         // Android 14 ou mais novo.
