@@ -29,12 +29,12 @@ jobs:
               echo "NEXORA_OFICIAL=1" >> "$GITHUB_ENV"
             else
               echo "::warning::Sem os segredos da chave: o APK não será publicado."
-              echo "PUBLICAR=0" >> "$GITHUB_ENV"
+              echo "PUBLICAR=nao" >> "$GITHUB_ENV"
             fi
           fi
       - run: gradle :app:assembleRelease --no-daemon
       - name: Publicar o APK
-        if: env.PUBLICAR != '0'
+        if: env.PUBLICAR != 'nao'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
