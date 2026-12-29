@@ -246,7 +246,7 @@ public class MeterService extends Service {
             main.post(() -> {
                 if (!alive || mascot == null) return;
                 mascot.set(showFps ? number : null, p.getBoolean("hud_temp", true) ? degrees : null,
-                        temp >= HOT, tired);
+                        temp, tired);
             });
             return;
         }

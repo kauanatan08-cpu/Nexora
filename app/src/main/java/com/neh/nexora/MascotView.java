@@ -13,7 +13,7 @@ import android.graphics.Typeface;
 import android.os.SystemClock;
 import android.view.View;
 
-/** O mascote no lugar do contador: flutua, pisca, sua com calor e fica com sono quando o FPS cai. */
+/** O mascote no lugar do contador: flutua, pisca, esquenta em etapas e fica com sono quando o FPS cai. */
 final class MascotView extends View {
     /** Medidas do desenho (drawable/mascote), usadas como coordenadas. */
     private static final float W = 1046, H = 1041, FLOAT = 36;
@@ -21,24 +21,30 @@ final class MascotView extends View {
     private final Bitmap art;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final Paint tinted = new Paint(Paint.FILTER_BITMAP_FLAG);
+    /** 0 tranquilo, 1 preocupado, 2 sofrendo, 3 bravo. */
+    private static final int[] TINT = {0, 0x45FF9F1C, 0x70FF7A00, 0x85FF2D20};
     private final Path drop = new Path();
     private final int size;
     private String fps, temp;
-    private boolean hot, tired;
+    private int stress;
+    private boolean tired;
 
     MascotView(Context c, int size) {
         super(c);
         this.size = size;
         art = BitmapFactory.decodeResource(c.getResources(), R.drawable.mascote);
-        tinted.setColorFilter(new PorterDuffColorFilter(0x55FF3B30, PorterDuff.Mode.SRC_ATOP));
         setContentDescription("Mascote do Nexora. Toque para abrir o menu");
     }
 
     /** null esconde o número. */
-    void set(String fps, String temp, boolean hot, boolean tired) {
+    void set(String fps, String temp, float battery, boolean tired) {
         this.fps = fps;
         this.temp = temp;
-        this.hot = hot;
+        int now = battery >= 42 ? 3 : battery >= 40 ? 2 : battery >= 38 ? 1 : 0;
+        if (now != stress && now > 0) {
+            tinted.setColorFilter(new PorterDuffColorFilter(TINT[now], PorterDuff.Mode.SRC_ATOP));
+        }
+        stress = now;
         this.tired = tired;
         invalidate();
     }
@@ -53,15 +59,19 @@ final class MascotView extends View {
         long t = SystemClock.uptimeMillis();
         float scale = size / W;
         c.scale(scale, scale);
-        c.translate(0, FLOAT / 2 + (float) Math.sin(t / 450.0) * FLOAT / 2);
-        c.drawBitmap(art, null, new RectF(0, 0, W, H), hot ? tinted : paint);
+        // Treme quando está muito quente.
+        float shake = stress < 2 ? 0 : (t / 80 % 2 == 0 ? 1 : -1) * (stress == 2 ? 6 : 14);
+        c.translate(shake, FLOAT / 2 + (float) Math.sin(t / 450.0) * FLOAT / 2);
+        c.drawBitmap(art, null, new RectF(0, 0, W, H), stress > 0 ? tinted : paint);
 
         boolean blink = t % 4200 < 160;
-        if (blink || tired) {
+        if (blink || tired && stress == 0) {
             eyelid(c, 351, blink);
             eyelid(c, 667, blink);
         }
-        if (hot) sweat(c, t);
+        if (stress > 0) brows(c);
+        if (stress >= 2) sweat(c, t, 850, 300);
+        if (stress == 3) sweat(c, t + 600, 165, 330);
         if (fps != null) number(c, fps, 506, 332, 150);
         if (temp != null) {
             paint.setStyle(Paint.Style.FILL);
@@ -88,13 +98,24 @@ final class MascotView extends View {
         }
     }
 
-    private void sweat(Canvas c, long t) {
-        float y = 300 + (t % 1200) / 1200f * 130;
+    /** Sobrancelhas: levantadas no meio quando preocupado, caídas para o meio quando bravo. */
+    private void brows(Canvas c) {
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(24);
+        paint.setStrokeCap(Paint.Cap.ROUND);
+        paint.setColor(0xFFF1E4FF);
+        float inner = stress == 3 ? 392 : 345, outer = stress == 3 ? 345 : 384;
+        c.drawLine(285, outer, 405, inner, paint);
+        c.drawLine(727, outer, 607, inner, paint);
+    }
+
+    private void sweat(Canvas c, long t, float x, float top) {
+        float y = top + (t % 1200) / 1200f * 130;
         drop.rewind();
-        drop.moveTo(850, y - 70);
-        drop.quadTo(900, y, 890, y + 15);
-        drop.cubicTo(880, y + 55, 820, y + 55, 810, y + 15);
-        drop.quadTo(800, y, 850, y - 70);
+        drop.moveTo(x, y - 70);
+        drop.quadTo(x + 50, y, x + 40, y + 15);
+        drop.cubicTo(x + 30, y + 55, x - 30, y + 55, x - 40, y + 15);
+        drop.quadTo(x - 50, y, x, y - 70);
         paint.setStyle(Paint.Style.FILL);
         paint.setColor(0xFF8FD8FF);
         c.drawPath(drop, paint);
@@ -106,7 +127,7 @@ final class MascotView extends View {
         paint.setTypeface(Typeface.DEFAULT_BOLD);
         paint.setTextAlign(Paint.Align.CENTER);
         paint.setShadowLayer(18, 0, 0, 0xFFA855F7);
-        paint.setColor(hot ? 0xFFFFB4AE : 0xFFFFFFFF);
+        paint.setColor(stress == 3 ? 0xFFFFD0CC : 0xFFFFFFFF);
         c.drawText(text, x, y, paint);
         paint.clearShadowLayer();
     }
