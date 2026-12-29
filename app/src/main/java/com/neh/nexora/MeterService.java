@@ -20,6 +20,7 @@ import android.os.SystemClock;
 import android.provider.Settings;
 import android.view.Gravity;
 import android.view.MotionEvent;
+import android.view.View;
 import android.view.WindowManager;
 import android.widget.TextView;
 
@@ -40,7 +41,9 @@ public class MeterService extends Service {
     private HandlerThread thread;
     private Handler worker;
     private WindowManager windows;
-    private TextView view;
+    private View view;
+    private TextView counter;
+    private MascotView mascot;
     private WindowManager.LayoutParams params;
     private volatile boolean alive;
 
@@ -104,6 +107,15 @@ public class MeterService extends Service {
         thread.start();
         worker = new Handler(thread.getLooper());
         worker.post(this::tick);
+    }
+
+    boolean hasMascot() {
+        return mascot != null;
+    }
+
+    /** O mascote some enquanto está "transformado" no menu. */
+    void hideHud(boolean hide) {
+        if (view != null && mascot != null) view.setVisibility(hide ? View.INVISIBLE : View.VISIBLE);
     }
 
     String gamePackage() {
@@ -223,33 +235,54 @@ public class MeterService extends Service {
 
     private void updateHud(int fps, float temp, int ramMb) {
         SharedPreferences p = getSharedPreferences("nexora", MODE_PRIVATE);
-        List<String> parts = new ArrayList<>();
         boolean estimated = FpsEngine.ESTIMATED.equals(engine.method());
-        if (p.getBoolean("hud_fps", true) && Shell.allowed()) parts.add((fps > 0 ? (estimated ? "~" : "") + fps : "--") + " FPS");
+        String number = (fps > 0 ? (estimated ? "~" : "") + fps : "--");
+        boolean showFps = p.getBoolean("hud_fps", true) && Shell.allowed();
+        String degrees = String.format(Locale.US, "%.0f°", temp);
+        if (mascot != null) {
+            double mean = 0;
+            for (int v : recent) mean += v;
+            boolean tired = fps > 0 && recent.size() >= 10 && fps < mean / recent.size() * 0.75;
+            main.post(() -> {
+                if (!alive || mascot == null) return;
+                mascot.set(showFps ? number : null, p.getBoolean("hud_temp", true) ? degrees : null,
+                        temp >= HOT, tired);
+            });
+            return;
+        }
+        List<String> parts = new ArrayList<>();
+        if (showFps) parts.add(number + " FPS");
         if (p.getBoolean("hud_ft", false) && Shell.allowed()) {
             parts.add(fps > 0 && !estimated ? String.format(Locale.US, "%.1f ms", 1000.0 / fps) : "-- ms");
         }
-        if (p.getBoolean("hud_temp", true)) parts.add(String.format(Locale.US, "%.0f°", temp));
+        if (p.getBoolean("hud_temp", true)) parts.add(degrees);
         if (p.getBoolean("hud_ram", false)) parts.add(String.format(Locale.US, "%.1f GB", ramMb / 1000f));
         String text = String.join("  ", parts);
         main.post(() -> {
-            if (!alive || view == null) return;
-            view.setText(text.isEmpty() ? "Nexora" : text);
-            view.setTextColor(temp >= HOT ? 0xFFFF6B6B : Ui.TEXT);
+            if (!alive || counter == null) return;
+            counter.setText(text.isEmpty() ? "Nexora" : text);
+            counter.setTextColor(temp >= HOT ? 0xFFFF6B6B : Ui.TEXT);
         });
     }
 
     private void showHud() {
         SharedPreferences p = getSharedPreferences("nexora", MODE_PRIVATE);
         windows = getSystemService(WindowManager.class);
-        float size = new float[]{10, 12, 15}[Math.max(0, Math.min(2, p.getInt("hud_size", 1)))];
-        view = Ui.text(this, "Nexora", size, Ui.TEXT, 700, 0);
-        GradientDrawable bg = new GradientDrawable();
-        int alpha = new int[]{0x55, 0xB0, 0xF0}[Math.max(0, Math.min(2, p.getInt("hud_alpha", 1)))];
-        bg.setColor(alpha << 24 | 0x090512);
-        bg.setCornerRadius(Ui.dp(this, 12));
-        view.setBackground(bg);
-        view.setPadding(Ui.dp(this, 10), Ui.dp(this, 4), Ui.dp(this, 10), Ui.dp(this, 4));
+        int chosen = Math.max(0, Math.min(2, p.getInt("hud_size", 1)));
+        int alpha = Math.max(0, Math.min(2, p.getInt("hud_alpha", 1)));
+        if (p.getBoolean("mascot", true)) {
+            mascot = new MascotView(this, Ui.dp(this, new int[]{84, 108, 136}[chosen]));
+            mascot.setAlpha(new float[]{.65f, .9f, 1f}[alpha]);
+            view = mascot;
+        } else {
+            counter = Ui.text(this, "Nexora", new float[]{10, 12, 15}[chosen], Ui.TEXT, 700, 0);
+            GradientDrawable bg = new GradientDrawable();
+            bg.setColor(new int[]{0x55, 0xB0, 0xF0}[alpha] << 24 | 0x090512);
+            bg.setCornerRadius(Ui.dp(this, 12));
+            counter.setBackground(bg);
+            counter.setPadding(Ui.dp(this, 10), Ui.dp(this, 4), Ui.dp(this, 10), Ui.dp(this, 4));
+            view = counter;
+        }
         params = new WindowManager.LayoutParams(-2, -2,
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT);

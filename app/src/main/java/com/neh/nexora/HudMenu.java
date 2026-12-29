@@ -3,6 +3,9 @@ package com.neh.nexora;
 import android.app.ActivityManager;
 import android.app.NotificationManager;
 import android.content.Context;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.PixelFormat;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Debug;
@@ -11,7 +14,11 @@ import android.os.Looper;
 import android.os.SystemClock;
 import android.util.DisplayMetrics;
 import android.view.Gravity;
+import android.view.View;
 import android.view.WindowManager;
+import android.view.animation.OvershootInterpolator;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -29,7 +36,7 @@ final class HudMenu {
     private final WindowManager windows;
     private final Handler main = new Handler(Looper.getMainLooper());
     private ExecutorService worker;
-    private ScrollView view;
+    private View view;
     private TextView now, apps, tips, dnd;
 
     HudMenu(MeterService service) {
@@ -91,26 +98,105 @@ final class HudMenu {
         }
         button(box, "Encerrar sessão", service::stopSelf);
 
-        view = new ScrollView(service);
-        view.addView(box);
+        ScrollView scroll = new ScrollView(service);
+        scroll.addView(box);
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(0xF0090512);
         bg.setCornerRadius(Ui.dp(service, 22));
         bg.setStroke(Ui.dp(service, 1), (Ui.MAIN & 0x00FFFFFF) | 0xAA000000);
-        view.setBackground(bg);
-        view.setClipToOutline(true);
 
         DisplayMetrics screen = service.getResources().getDisplayMetrics();
-        WindowManager.LayoutParams p = new WindowManager.LayoutParams(
-                Math.min(Ui.dp(service, 290), screen.widthPixels - Ui.dp(service, 32)),
-                Math.min(Ui.dp(service, 500), screen.heightPixels * 3 / 4),
+        int width = Math.min(Ui.dp(service, 290), screen.widthPixels - Ui.dp(service, 32));
+        int height = Math.min(Ui.dp(service, 500), screen.heightPixels * 3 / 4);
+        if (service.hasMascot()) {
+            bg.setColor(0xF5160826);
+            height = mouth(scroll, bg, width, screen.heightPixels);
+        } else {
+            scroll.setBackground(bg);
+            scroll.setClipToOutline(true);
+            view = scroll;
+        }
+
+        WindowManager.LayoutParams p = new WindowManager.LayoutParams(width, height,
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
                 // Toques fora do menu continuam indo para o jogo.
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT);
         p.gravity = Gravity.START | Gravity.CENTER_VERTICAL;
         p.x = Ui.dp(service, 16);
         windows.addView(view, p);
+        service.hideHud(true);
         readApps();
+    }
+
+    /**
+     * O mascote de boca aberta: a cabeça em cima e o menu dentro da boca, com dentes nos cantos.
+     * Devolve a altura total.
+     */
+    private int mouth(ScrollView scroll, GradientDrawable bg, int width, int screenHeight) {
+        int headWidth = Ui.dp(service, 160);
+        int headHeight = headWidth * 289 / 512;
+        int overlap = Ui.dp(service, 12);
+        int mouthHeight = Math.min(Ui.dp(service, 470), screenHeight * 92 / 100 - headHeight + overlap);
+
+        LinearLayout column = new LinearLayout(service);
+        column.setOrientation(LinearLayout.VERTICAL);
+        column.setGravity(Gravity.CENTER_HORIZONTAL);
+        ImageView head = new ImageView(service);
+        head.setImageResource(R.drawable.mascote_cabeca);
+        head.setContentDescription("Fechar menu");
+        head.setOnClickListener(v -> close());
+        column.addView(head, new LinearLayout.LayoutParams(headWidth, headHeight));
+
+        FrameLayout jaws = new FrameLayout(service);
+        bg.setCornerRadius(Ui.dp(service, 40));
+        bg.setStroke(Ui.dp(service, 3), 0xFFA855F7);
+        jaws.setBackground(bg);
+        FrameLayout.LayoutParams inside = new FrameLayout.LayoutParams(-1, -1);
+        inside.setMargins(Ui.dp(service, 6), Ui.dp(service, 30), Ui.dp(service, 6), Ui.dp(service, 30));
+        jaws.addView(scroll, inside);
+        jaws.addView(new Teeth(service), new FrameLayout.LayoutParams(-1, -1));
+        LinearLayout.LayoutParams below = new LinearLayout.LayoutParams(-1, mouthHeight);
+        below.topMargin = -overlap;
+        column.addView(jaws, below);
+        head.setZ(1);
+        view = column;
+
+        jaws.setPivotY(0);
+        jaws.setScaleY(.05f);
+        jaws.animate().scaleY(1).setDuration(260).setInterpolator(new OvershootInterpolator(1.4f));
+        head.setTranslationY(Ui.dp(service, 36));
+        head.animate().translationY(0).setDuration(260);
+        return headHeight + mouthHeight - overlap;
+    }
+
+    /** Presas nos quatro cantos da boca. Não recebe toques. */
+    private static final class Teeth extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path path = new Path();
+
+        Teeth(Context c) {
+            super(c);
+            paint.setColor(0xFFF1E4FF);
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            float w = Ui.dp(getContext(), 24), h = Ui.dp(getContext(), 26), side = Ui.dp(getContext(), 30);
+            float edge = Ui.dp(getContext(), 2);
+            for (float left : new float[]{side, getWidth() - side - w}) {
+                tooth(canvas, left, edge, w, h);
+                tooth(canvas, left, getHeight() - edge, w, -h);
+            }
+        }
+
+        private void tooth(Canvas canvas, float x, float y, float w, float h) {
+            path.rewind();
+            path.moveTo(x, y);
+            path.lineTo(x + w, y);
+            path.quadTo(x + w * .72f, y + h * .75f, x + w / 2, y + h);
+            path.quadTo(x + w * .28f, y + h * .75f, x, y);
+            canvas.drawPath(path, paint);
+        }
     }
 
     void close() {
@@ -119,6 +205,7 @@ final class HudMenu {
         view = null;
         dnd = null;
         worker.shutdown();
+        service.hideHud(false);
     }
 
     private void section(LinearLayout box, String name) {

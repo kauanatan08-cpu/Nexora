@@ -360,6 +360,9 @@ final class GamingScreens {
             a.toggle(box, item[1], null, item[0], on -> {});
         }
         if (!a.tweaks.prefs.contains("hud_menu")) a.tweaks.prefs.edit().putBoolean("hud_menu", true).apply();
+        if (!a.tweaks.prefs.contains("mascot")) a.tweaks.prefs.edit().putBoolean("mascot", true).apply();
+        a.toggle(box, "Mascote", "FPS na testa e temperatura no peito. Desligado, volta o contador", "mascot",
+                on -> {});
         a.toggle(box, "Menu ao tocar no monitor", "Memória, recomendações e atalhos", "hud_menu", on -> {});
         chips(box, "Tamanho", new String[]{"Pequeno", "Médio", "Grande"}, "hud_size");
         chips(box, "Fundo", new String[]{"Claro", "Normal", "Sólido"}, "hud_alpha");
