@@ -25,6 +25,8 @@ final class MascotView extends View {
     private static final int[] TINT = {0, 0x45FF9F1C, 0x70FF7A00, 0x85FF2D20};
     private final Path drop = new Path();
     private final int size;
+    /** Quanto menor o mascote, maiores os números em relação a ele, para continuar legível. */
+    private final float boost;
     private String fps, temp;
     private int stress;
     private boolean tired;
@@ -32,6 +34,7 @@ final class MascotView extends View {
     MascotView(Context c, int size) {
         super(c);
         this.size = size;
+        boost = Math.max(1, Math.min(1.45f, 84 * c.getResources().getDisplayMetrics().density / size));
         art = BitmapFactory.decodeResource(c.getResources(), R.drawable.mascote);
         setContentDescription("Mascote do Nexora. Toque para abrir o menu");
     }
@@ -72,12 +75,13 @@ final class MascotView extends View {
         if (stress > 0) brows(c);
         if (stress >= 2) sweat(c, t, 850, 300);
         if (stress == 3) sweat(c, t + 600, 165, 330);
-        if (fps != null) number(c, fps, 506, 332, 150);
+        if (fps != null) number(c, fps, 506, 300, 150 * boost);
         if (temp != null) {
             paint.setStyle(Paint.Style.FILL);
             paint.setColor(0xE60D0618);
-            c.drawRoundRect(376, 688, 636, 818, 65, 65, paint);
-            number(c, temp, 506, 788, 104);
+            float half = 65 * boost;
+            c.drawRoundRect(506 - 2 * half, 753 - half, 506 + 2 * half, 753 + half, half, half, paint);
+            number(c, temp, 506, 753 + 36 * boost, 104 * boost);
         }
         postInvalidateDelayed(80);
     }

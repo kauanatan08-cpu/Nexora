@@ -271,7 +271,7 @@ public class MeterService extends Service {
         int chosen = Math.max(0, Math.min(2, p.getInt("hud_size", 1)));
         int alpha = Math.max(0, Math.min(2, p.getInt("hud_alpha", 1)));
         if (p.getBoolean("mascot", true)) {
-            mascot = new MascotView(this, Ui.dp(this, new int[]{84, 108, 136}[chosen]));
+            mascot = new MascotView(this, Ui.dp(this, p.getInt("mascot_dp", 64)));
             mascot.setAlpha(new float[]{.65f, .9f, 1f}[alpha]);
             view = mascot;
         } else {

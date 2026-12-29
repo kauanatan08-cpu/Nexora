@@ -8,6 +8,8 @@ import android.net.Uri;
 import android.provider.Settings;
 import android.view.Gravity;
 import android.view.View;
+import android.content.res.ColorStateList;
+import android.widget.SeekBar;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -364,11 +366,40 @@ final class GamingScreens {
         a.toggle(box, "Mascote", "FPS na testa e temperatura no peito. Desligado, volta o contador", "mascot",
                 on -> {});
         a.toggle(box, "Menu ao tocar no monitor", "Memória, recomendações e atalhos", "hud_menu", on -> {});
-        chips(box, "Tamanho", new String[]{"Pequeno", "Médio", "Grande"}, "hud_size");
+        mascotSize(box);
+        chips(box, "Tamanho do contador", new String[]{"Pequeno", "Médio", "Grande"}, "hud_size");
         chips(box, "Fundo", new String[]{"Claro", "Normal", "Sólido"}, "hud_alpha");
         box.addView(new View(a), lp(-1, a.dp(10), 0));
         link(page, "PERMITIR O MONITOR SOBRE OUTROS APPS", () -> a.startActivity(
                 new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + a.getPackageName()))));
+    }
+
+    /** De 44 a 136 dp de largura. */
+    private void mascotSize(LinearLayout box) {
+        int min = 44, max = 136;
+        text(box, "Tamanho do mascote", 15, Ui.TEXT, 500, 14);
+        SeekBar bar = new SeekBar(a);
+        bar.setMax(max - min);
+        bar.setProgress(a.tweaks.prefs.getInt("mascot_dp", 64) - min);
+        bar.setContentDescription("Tamanho do mascote");
+        bar.setProgressTintList(ColorStateList.valueOf(Ui.MAIN));
+        bar.setThumbTintList(ColorStateList.valueOf(Ui.MAIN));
+        bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar s, int value, boolean fromUser) {
+                if (fromUser) a.tweaks.prefs.edit().putInt("mascot_dp", min + value).apply();
+            }
+
+            @Override
+            public void onStartTrackingTouch(SeekBar s) {
+            }
+
+            @Override
+            public void onStopTrackingTouch(SeekBar s) {
+                a.toast("Vale a partir da próxima partida.");
+            }
+        });
+        box.addView(bar, lp(-1, -2, a.dp(8)));
     }
 
     private void chips(LinearLayout box, String name, String[] options, String key) {
