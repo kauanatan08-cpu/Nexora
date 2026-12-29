@@ -225,6 +225,14 @@ final class Tweaks {
         }
     }
 
+    /**
+     * Desliga a depuração por Wi-Fi e por USB. O Shizuku costuma parar junto, por isso é um comando só
+     * e o resultado é conferido por quem chama, direto nas configurações.
+     */
+    void debugOff() {
+        sh("settings put global adb_wifi_enabled 0; settings put global adb_enabled 0");
+    }
+
     boolean allowOverlay(String pkg) {
         return sh("appops set " + pkg + " SYSTEM_ALERT_WINDOW allow").ok();
     }

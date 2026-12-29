@@ -284,7 +284,7 @@ public class MainActivity extends Activity {
                     "Compilação AOT", "Pode demorar alguns minutos para aplicar."},
             {"Pronto",
                     "Deu algo errado?", "Toque em Restaurar padrão. Ver relatório mostra o que o celular aceitou.",
-                    "Fortnite reclamou da depuração?", "Desligue a depuração depois de aplicar. Os ajustes ficam, mas o medidor para.",
+                    "Fortnite reclamou da depuração?", "O Nexora desliga a depuração depois de aplicar. Os ajustes ficam, mas o medidor de FPS para.",
                     "Do seu jeito", "Em Ajustes você troca o papel de parede, a cor e o vidro."}};
 
     private void tutorial(LinearLayout page) {
@@ -516,6 +516,12 @@ public class MainActivity extends Activity {
         toggle(extra, "Desligar animações do sistema", "Deixa o celular mais ágil fora do jogo", "anim", on -> {});
         toggle(extra, "Compilação AOT", "O jogo pode abrir mais rápido. Demora ao aplicar", "aot", on -> {});
 
+        section(page, "DEPOIS DE APLICAR");
+        LinearLayout after = card(page);
+        if (!tweaks.prefs.contains("debugoff")) tweaks.prefs.edit().putBoolean("debugoff", true).apply();
+        toggle(after, "Desligar a depuração", "USB e Wi-Fi. O Shizuku e o FPS param até você ligar de novo", "debugoff",
+                on -> {});
+
         section(page, "ABRIR O FORTNITE");
         int mode = tweaks.prefs.getInt("launch", 1);
         page.addView(new Ui.Chips(this, new String[]{"Manual", "Imediato", "Contagem"}, mode, i -> {
@@ -623,13 +629,30 @@ public class MainActivity extends Activity {
             String shown = android && !used ? "interna " + scale + "% · " + (fps == 0 ? "FPS livre" : fps + " FPS")
                     : profile;
             int limit = used ? 0 : fps;
-            Runnable go = () -> startSession(Tweaks.FORTNITE, shown, limit, false, meter, record, true);
-            if (mode == 1) go.run();
-            else if (mode == 2) startCountdown(tweaks.prefs.getInt("seconds", 10), go);
+            Runnable open = () -> startSession(Tweaks.FORTNITE, shown, limit, false, meter, record, mode != 0);
+            Runnable go = tweaks.prefs.getBoolean("debugoff", true) ? () -> debugOffThen(open) : open;
+            if (mode == 2) startCountdown(tweaks.prefs.getInt("seconds", 10), go);
             else {
-                startSession(Tweaks.FORTNITE, shown, limit, false, meter, record, false);
-                toast("Aplicado. Abra o Fortnite quando quiser.");
+                go.run();
+                if (mode == 0) toast("Aplicado. Abra o Fortnite quando quiser.");
             }
+        });
+    }
+
+    /** Desliga a depuração (último comando, porque o Shizuku para) e só então segue. */
+    private void debugOffThen(Runnable then) {
+        busy = true;
+        worker.execute(() -> {
+            tweaks.debugOff();
+            SystemClock.sleep(800);
+            boolean still = Settings.Global.getInt(getContentResolver(), Settings.Global.ADB_ENABLED, 0) != 0;
+            main.post(() -> {
+                busy = false;
+                if (isDestroyed()) return;
+                toast(still ? "Não consegui desligar a depuração. Desligue manualmente."
+                        : "Depuração desligada. Ligue de novo quando terminar de jogar.");
+                then.run();
+            });
         });
     }
 
