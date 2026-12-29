@@ -60,6 +60,8 @@ def shizuku():
 
 adb("shell", "appops", "set", PKG, "SYSTEM_ALERT_WINDOW", "allow")
 adb("logcat", "-c")
+adb("shell", "dumpsys", "battery", "unplug")
+adb("shell", "dumpsys", "battery", "set", "level", "80")
 shizuku()
 start(); tap("PULAR")
 tap("permitir o Shizuku", scroll=3)
@@ -77,6 +79,58 @@ tap("Cartão da Luli", scroll=0) or tap("CARTÃO DA LULI", scroll=0); time.sleep
 tap("Compartilhar", scroll=0) or tap("COMPARTILHAR", scroll=0); time.sleep(5); shot("05-enviar")
 adb("shell", "input", "keyevent", "4"); time.sleep(2)
 start(); tap("Ajustes", last=True); tap("Tamanho da Luli", scroll=6); swipe(0.7, 0.4, 500); shot("06-tamanho")
+
+def estado(nome):
+    sus = re.findall(r"suspended=(\w+)", adb("shell", "dumpsys", "package", "com.exemplo.vitima"))[:1]
+    get = lambda *k: adb("shell", "settings", "get", *k).strip()
+    print("ESTADO", nome, "| pausado:", sus, "| tela:", adb("shell", "wm", "size").strip().replace("\n", " / "),
+          "| bt:", get("global", "bluetooth_on"), "| dnd:", get("global", "zen_mode"),
+          "| dados:", get("global", "mobile_data"), "| scan:", get("global", "wifi_scan_always_enabled"),
+          "| min_hz:", get("system", "min_refresh_rate"),
+          "| local:", adb("shell", "cmd", "location", "is-location-enabled").strip())
+
+def topo():
+    for _ in range(6): swipe(0.3, 0.85, 200)
+    time.sleep(1)
+
+adb("shell", "am", "force-stop", PKG); start()
+tap("Fortnite", last=True); estado("antes")
+tap("MODO EXTREMO", scroll=8); shot("07-extremo-itens")
+tap("Continuar", scroll=0); shot("08-extremo-aviso")
+tap("Ligar", scroll=0, last=True); time.sleep(25); shot("09-extremo-ligado"); estado("extremo")
+tap("OK", scroll=0, last=True); topo(); shot("10-faixa")
+tap("DESCONGELAR", scroll=2); time.sleep(25); estado("depois do extremo"); shot("11-voltou")
+
+tap("MODO COMPETI", scroll=8); tap("Vitima", scroll=3); shot("12-competicao-apps")
+tap("Ativar", scroll=0, last=True); time.sleep(12); estado("competicao")
+tap("OK", scroll=0, last=True); topo(); tap("VOLTAR TUDO", scroll=2); time.sleep(12); estado("depois da competicao")
+
+tap("Laboratório da Luli", scroll=8); shot("13-laboratorio")
+adb("shell", "am", "force-stop", PKG)
+
+# Check-up, alerta de calor, ping, bateria e gráfico ao vivo
+adb("shell", "dumpsys", "battery", "set", "temp", "385")
+start(); tap("Jogos", last=True); tap("Settings", scroll=4); tap("LABORAT", scroll=4); shot("14-lab-settings")
+tap("Testar", scroll=2); shot("15-checkup")
+tap("Jogar assim mesmo", scroll=0); time.sleep(8)
+adb("shell", "am", "start", "-a", "android.intent.action.VIEW", "-d", "https://example.com"); time.sleep(8)
+adb("shell", "dumpsys", "battery", "set", "temp", "410"); time.sleep(3); shot("16-alerta")
+adb("shell", "dumpsys", "battery", "set", "level", "77")
+hud = re.search(r"mAttrs=.*?\{\((\d+),(\d+)\)", adb("shell", "dumpsys", "window", "windows").split("com.neh.nexora}")[-1])
+print("HUD", hud.groups() if hud else None)
+x, y = (int(hud.group(1)), int(hud.group(2))) if hud else (157, 21)
+adb("shell", "input", "tap", str(x + 60), str(y + 180)); time.sleep(4); shot("17-menu")
+time.sleep(100)
+start(); time.sleep(3); shot("18-lab-resultado")
+tap("VOLTAR", scroll=6); tap("29/12", scroll=8) or tap("30/12", scroll=2); shot("19-partida-bateria")
+tap("OK", scroll=0, last=True)
+adb("shell", "dumpsys", "battery", "reset")
+
+tap("Ajustes", last=True); tap("Ver novidades", scroll=10); time.sleep(3); shot("20-novidades")
+tap("BORA JOGAR", scroll=0)
+adb("shell", "cmd", "statusbar", "add-tile", f"{PKG}/{PKG}.ShizukuTile"); time.sleep(2)
+adb("shell", "cmd", "statusbar", "expand-settings"); time.sleep(3); shot("21-atalho")
+adb("shell", "cmd", "statusbar", "collapse")
 
 log = adb("logcat", "-d")
 lines = log.splitlines()

@@ -30,14 +30,17 @@ final class ResultCard {
     /** Estabilidade do FPS menos um desconto pelo calor. null quando o FPS não foi medido. */
     static String grade(Session s) {
         if (s.fps <= 0 || s.frames == 0 && s.series.size() < 5) return null;
-        double steady = s.stability;
-        if (s.frames == 0) {
-            int ok = 0;
-            for (int v : s.series) if (v >= s.fps * .75) ok++;
-            steady = 100.0 * ok / s.series.size();
-        }
-        double score = steady - (s.maxTemp >= 42 ? 25 : s.maxTemp >= 40 ? 15 : s.maxTemp >= 38 ? 5 : 0);
+        double score = steady(s) - (s.maxTemp >= 42 ? 25 : s.maxTemp >= 40 ? 15 : s.maxTemp >= 38 ? 5 : 0);
         return score >= 90 ? "S" : score >= 80 ? "A" : score >= 65 ? "B" : score >= 50 ? "C" : "D";
+    }
+
+    /** Estabilidade em %; sem tempos de quadro, a parte dos segundos sem queda forte. */
+    static double steady(Session s) {
+        if (s.frames > 0) return s.stability;
+        if (s.series.isEmpty()) return 0;
+        int ok = 0;
+        for (int v : s.series) if (v >= s.fps * .75) ok++;
+        return 100.0 * ok / s.series.size();
     }
 
     static void show(Activity a, Session s) {
@@ -107,7 +110,8 @@ final class ResultCard {
         graph(c, p, s);
         String source = FpsEngine.REAL.equals(s.method) ? "FPS medido quadro a quadro"
                 : FpsEngine.ESTIMATED.equals(s.method) ? "FPS estimado pelo sistema" : "FPS não disponível";
-        text(c, p, source + (s.seconds < 180 ? " · partida curta" : ""), W / 2f, 1270, 30, 0xFFB7A9CC);
+        text(c, p, source + (s.seconds < 180 ? " · partida curta" : "")
+                + (s.batteryUsed() == null ? "" : " · bateria −" + (s.batteryStart - s.batteryEnd) + "%"), W / 2f, 1270, 30, 0xFFB7A9CC);
         text(c, p, "Nota do Nexora: estabilidade do FPS e temperatura da bateria", W / 2f, 1315, 28, 0xFF8D7FA6);
         return b;
     }

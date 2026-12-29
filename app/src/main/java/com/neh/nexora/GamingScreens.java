@@ -130,6 +130,7 @@ final class GamingScreens {
             page.addView(mode);
         }
 
+        if (!fortnite) link(page, "LABORATÓRIO DA LULI", () -> a.openLab(pkg));
         history(page, pkg);
         if (!fortnite) {
             link(page, "VER RELATÓRIO", () -> a.alert("Relatório", a.tweaks.report().isEmpty()
@@ -148,6 +149,10 @@ final class GamingScreens {
             a.applyAll();
             return;
         }
+        a.checkup(() -> open(pkg));
+    }
+
+    private void open(String pkg) {
         SharedPreferences p = a.tweaks.prefs;
         int scale = p.getInt(key(pkg, "scale"), 100), fps = p.getInt(key(pkg, "fps"), 0);
         boolean perf = p.getBoolean(key(pkg, "perf"), false), hz = p.getBoolean(key(pkg, "hz"), false);
@@ -236,6 +241,9 @@ final class GamingScreens {
         info += "\nTemperatura máxima: " + num(s.maxTemp, 1) + " °C · térmico " + Monitor.thermalName(s.maxThermal)
                 + "\nMenor RAM livre: " + (s.minRamMb < 0 ? "–" : s.minRamMb + " MB")
                 + "\nDuração: " + s.duration() + "\nPerfil: " + s.profile;
+        if (s.batteryUsed() != null) info += "\nBateria gasta: " + s.batteryUsed();
+        else if (s.charged) info += "\nBateria gasta: não medida (estava carregando)";
+        if (s.ping > 0) info += "\nPing médio da internet: " + s.ping + " ms";
         if (s.dropsHeat + s.dropsRam + s.dropsOther > 0) {
             info += "\n\nSegundos com queda de FPS:\n• junto com aquecimento: " + s.dropsHeat
                     + "\n• junto com pouca RAM: " + s.dropsRam + "\n• sem causa identificada: " + s.dropsOther;
@@ -356,9 +364,9 @@ final class GamingScreens {
         a.section(page, "MONITOR FLUTUANTE");
         LinearLayout box = a.card(page);
         for (String[] item : new String[][]{{"hud_fps", "FPS"}, {"hud_temp", "Temperatura da bateria"},
-                {"hud_ft", "Tempo de quadro"}, {"hud_ram", "RAM livre"}}) {
+                {"hud_ping", "Ping da internet"}, {"hud_ft", "Tempo de quadro"}, {"hud_ram", "RAM livre"}}) {
             if (!a.tweaks.prefs.contains(item[0])) {
-                a.tweaks.prefs.edit().putBoolean(item[0], item[0].equals("hud_fps") || item[0].equals("hud_temp")).apply();
+                a.tweaks.prefs.edit().putBoolean(item[0], !item[0].equals("hud_ft") && !item[0].equals("hud_ram")).apply();
             }
             a.toggle(box, item[1], null, item[0], on -> {});
         }

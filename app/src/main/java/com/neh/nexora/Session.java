@@ -24,6 +24,9 @@ final class Session {
     int frames, stutters, maxThermal, minRamMb = -1, limit;
     int dropsHeat, dropsRam, dropsOther;
     float maxTemp;
+    /** Bateria no começo e no fim (%), -1 sem leitura; ping médio em ms, 0 sem leitura. */
+    int batteryStart = -1, batteryEnd = -1, ping;
+    boolean charged;
     final List<Integer> series = new ArrayList<>(); // FPS a cada segundo
     File file;
 
@@ -38,6 +41,12 @@ final class Session {
 
     String duration() {
         return seconds < 60 ? seconds + " s" : (seconds / 60) + " min";
+    }
+
+    /** "5% (80% → 75%)", ou null se não deu para medir. */
+    String batteryUsed() {
+        if (batteryStart < 0 || batteryEnd < 0 || charged || batteryEnd > batteryStart) return null;
+        return (batteryStart - batteryEnd) + "% (" + batteryStart + "% → " + batteryEnd + "%)";
     }
 
     String headline() {
@@ -59,7 +68,9 @@ final class Session {
                     .put("stability", stability).put("frames", frames).put("stutters", stutters)
                     .put("maxThermal", maxThermal).put("minRamMb", minRamMb).put("limit", limit)
                     .put("dropsHeat", dropsHeat).put("dropsRam", dropsRam).put("dropsOther", dropsOther)
-                    .put("maxTemp", maxTemp).put("series", new JSONArray(series));
+                    .put("maxTemp", maxTemp).put("series", new JSONArray(series))
+                    .put("batteryStart", batteryStart).put("batteryEnd", batteryEnd).put("ping", ping)
+                    .put("charged", charged);
             File f = new File(dir(c), start + ".json");
             Files.write(f.toPath(), o.toString().getBytes(StandardCharsets.UTF_8));
             // Guarda só as 60 mais recentes.
@@ -87,6 +98,10 @@ final class Session {
             s.p90 = o.optDouble("p90");
             s.p99 = o.optDouble("p99");
             s.stability = o.optDouble("stability");
+            s.batteryStart = o.optInt("batteryStart", -1);
+            s.batteryEnd = o.optInt("batteryEnd", -1);
+            s.ping = o.optInt("ping");
+            s.charged = o.optBoolean("charged");
             s.frames = o.optInt("frames");
             s.stutters = o.optInt("stutters");
             s.maxThermal = o.optInt("maxThermal");

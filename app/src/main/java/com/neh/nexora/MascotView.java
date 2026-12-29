@@ -28,7 +28,7 @@ final class MascotView extends View {
     private boolean still;
     /** Quanto menor o mascote, maiores os números em relação a ele, para continuar legível. */
     private float boost;
-    private String fps, temp;
+    private String fps, temp, ping;
     private int stress;
     private boolean tired;
 
@@ -53,6 +53,12 @@ final class MascotView extends View {
         m.still = true;
         m.set(null, null, new float[]{30, 39, 41, 43}[mood], false);
         return m;
+    }
+
+    /** null esconde o ping. */
+    void ping(String value) {
+        ping = value;
+        invalidate();
     }
 
     /** null esconde o número. */
@@ -98,6 +104,13 @@ final class MascotView extends View {
             float half = 65 * boost;
             c.drawRoundRect(506 - 2 * half, 753 - half, 506 + 2 * half, 753 + half, half, half, paint);
             number(c, temp, 506, 753 + 36 * boost, 104 * boost);
+        }
+        if (ping != null) {
+            float half = 50 * boost;
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(0xE60D0618);
+            c.drawRoundRect(506 - 2.6f * half, 935 - half, 506 + 2.6f * half, 935 + half, half, half, paint);
+            number(c, ping, 506, 935 + 27 * boost, 76 * boost);
         }
         if (!still) postInvalidateDelayed(80);
     }

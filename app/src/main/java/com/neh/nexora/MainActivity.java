@@ -73,6 +73,8 @@ public class MainActivity extends Activity {
     private GamingScreens gaming;
     /** Jogo aberto na aba Jogos, ou null. */
     private String openPackage;
+    /** Jogo do Laboratório aberto, ou null. */
+    private String labPackage;
     private int tab;
     private boolean busy;
     /** Página do tutorial; -1 quando ele está fechado. */
@@ -103,6 +105,7 @@ public class MainActivity extends Activity {
             tab = state.getInt("tab");
             step = state.getInt("step", step);
             openPackage = state.getString("game");
+            labPackage = state.getString("lab");
         }
         Shell.onChange = () -> main.post(() -> {
             refresh.run();
@@ -116,12 +119,7 @@ public class MainActivity extends Activity {
     }
 
     private void news() {
-        new AlertDialog.Builder(this).setTitle("Novidades da " + Changelog.VERSION)
-                .setMessage(Changelog.text())
-                .setPositiveButton("Entendi", null)
-                .setOnDismissListener(d -> tweaks.prefs.edit()
-                        .putInt("seen_version", BuildConfig.VERSION_CODE).apply())
-                .show();
+        NewsDialog.show(this, () -> tweaks.prefs.edit().putInt("seen_version", BuildConfig.VERSION_CODE).apply());
     }
 
     @Override
@@ -130,6 +128,7 @@ public class MainActivity extends Activity {
         out.putInt("tab", tab);
         out.putInt("step", step);
         out.putString("game", openPackage);
+        out.putString("lab", labPackage);
     }
 
     @Override
@@ -230,9 +229,10 @@ public class MainActivity extends Activity {
                 item.setBackground(pill);
             }
             item.setOnClickListener(v -> {
-                if (tab != index || openPackage != null) {
+                if (tab != index || openPackage != null || labPackage != null) {
                     tab = index;
                     openPackage = null;
+                    labPackage = null;
                     build();
                 }
             });
@@ -242,6 +242,7 @@ public class MainActivity extends Activity {
 
         refresh = () -> {};
         if (step >= 0) tutorial(page);
+        else if (labPackage != null) new Lab(this).screen(page, labPackage);
         else if (tab == 0) home(page);
         else if (tab == 1) game(page);
         else if (tab == 2 && openPackage != null) gaming.detail(page, openPackage);
@@ -402,6 +403,7 @@ public class MainActivity extends Activity {
     // ---------------------------------------------------------------- Início
 
     private void home(LinearLayout page) {
+        new Modes(this).banner(page);
         FrameLayout center = new FrameLayout(this);
         Glass lens = new Glass(this, 130);
         FrameLayout.LayoutParams lensSize = new FrameLayout.LayoutParams(dp(222), dp(222), Gravity.CENTER);
@@ -469,8 +471,20 @@ public class MainActivity extends Activity {
         return value;
     }
 
+    @android.annotation.TargetApi(33)
+    private void addTile() {
+        getSystemService(android.app.StatusBarManager.class).requestAddTileService(
+                new android.content.ComponentName(this, ShizukuTile.class), "Reativar Shizuku",
+                android.graphics.drawable.Icon.createWithResource(this, R.drawable.ic_tile), getMainExecutor(),
+                result -> {
+                    if (result == android.app.StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED) {
+                        toast("O atalho já está lá.");
+                    }
+                });
+    }
+
     /** Um toque: liga a depuração e manda o Shizuku iniciar. */
-    private void reactivate() {
+    void reactivate() {
         String token = tweaks.prefs.getString(Reactivate.TOKEN, "");
         if (token.isEmpty()) {
             askToken();
@@ -516,6 +530,8 @@ public class MainActivity extends Activity {
 
     private void game(LinearLayout page) {
         title(page, "Fortnite", "PERFIL E DESEMPENHO");
+        Modes modes = new Modes(this);
+        modes.banner(page);
         int preset = presetIndex();
         TextView hint = Ui.label(this, PRESET_HINTS[preset]);
         Ui.Chips chips = new Ui.Chips(this, PRESET_NAMES, preset, i -> {
@@ -571,6 +587,12 @@ public class MainActivity extends Activity {
         if (!tweaks.prefs.contains("debugoff")) tweaks.prefs.edit().putBoolean("debugoff", true).apply();
         toggle(after, "Desligar a depuração", "USB e Wi-Fi. O Shizuku e o FPS param até você ligar de novo", "debugoff",
                 on -> {});
+
+        modes.section(page);
+
+        section(page, "DESCOBRIR O MELHOR AJUSTE");
+        page.addView(new Ui.Chips(this, new String[]{"Laboratório da Luli"}, -1, i -> openLab(Tweaks.FORTNITE)),
+                lp(-1, -2, dp(10)));
 
         section(page, "ABRIR O FORTNITE");
         int mode = tweaks.prefs.getInt("launch", 1);
@@ -638,7 +660,15 @@ public class MainActivity extends Activity {
 
     void applyAll() {
         if (!ready()) return;
-        int scale = tweaks.prefs.getInt("scale", 100), fps = tweaks.prefs.getInt("fps", 0);
+        // Só faz sentido checar quando o jogo vai abrir em seguida.
+        if (tweaks.prefs.getInt("launch", 1) == 0) apply();
+        else checkup(this::apply);
+    }
+
+    private void apply() {
+        // Com o Modo Extremo segurando a tela em 480p, o perfil não mexe nela.
+        boolean locked = new Boost(this).screenLocked();
+        int scale = locked ? Math.min(50, tweaks.prefs.getInt("scale", 100)) : tweaks.prefs.getInt("scale", 100), fps = tweaks.prefs.getInt("fps", 0);
         int width = tweaks.prefs.getInt("width", 0), dpi = tweaks.prefs.getInt("dpi", 0);
         boolean clean = tweaks.prefs.getBoolean("clean", false);
         boolean[] extras = {true};
@@ -647,12 +677,12 @@ public class MainActivity extends Activity {
         boolean deep = tweaks.prefs.getBoolean("deep", false);
         boolean meter = tweaks.prefs.getBoolean("meter", false);
         boolean record = tweaks.prefs.getBoolean("record", true);
-        String profile = android ? "Performance do Android" : (width == 0 ? "tela nativa" : width + "p")
+        String profile = android ? "Performance do Android" : (locked ? "480p" : width == 0 ? "tela nativa" : width + "p")
                 + " · interna " + scale + "% · " + (fps == 0 ? "FPS livre" : fps + " FPS");
         Set<String> keep = essentialApps();
         stopService(new Intent(this, MeterService.class));
         job(() -> {
-            boolean screen = tweaks.applyScreen(width, dpi);
+            boolean screen = locked || tweaks.applyScreen(width, dpi);
             gameOk[0] = tweaks.applyGame(scale, fps, android);
             extras[0] = tweaks.applyExtras();
             if (deep) tweaks.deepClean(keep);
@@ -739,15 +769,51 @@ public class MainActivity extends Activity {
         }
     }
 
+    void openLab(String pkg) {
+        labPackage = pkg;
+        build();
+    }
+
+    /** A Luli confere o celular antes da partida e avisa o que pode atrapalhar. */
+    void checkup(Runnable then) {
+        if (!tweaks.prefs.getBoolean("checkup", true)) {
+            then.run();
+            return;
+        }
+        List<String> problems = new java.util.ArrayList<>();
+        float temp = battery(BatteryManager.EXTRA_TEMPERATURE) / 10f;
+        if (temp >= 38) problems.add("Já está quente (" + Math.round(temp) + "°). Deixe esfriar um pouco.");
+        BatteryManager power = getSystemService(BatteryManager.class);
+        if (power.isCharging()) problems.add("Está carregando: isso esquenta mais.");
+        else if (batteryPercent() < 20) problems.add("Bateria em " + batteryPercent() + "%.");
+        ActivityManager.MemoryInfo m = memory();
+        if (m.lowMemory || m.availMem < m.totalMem * .15) problems.add("Pouca memória livre. Use o OTIMIZAR.");
+        if (problems.isEmpty()) {
+            then.run();
+            return;
+        }
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(22), dp(12), dp(22), 0);
+        box.addView(MascotView.still(this, dp(96), temp >= 42 ? 3 : temp >= 40 ? 2 : temp >= 38 ? 1 : 0),
+                lp(-2, -2, 0));
+        box.addView(Ui.text(this, "• " + String.join("\n• ", problems), 14, Ui.TEXT, 500, 0), lp(-1, -2, dp(10)));
+        new AlertDialog.Builder(this).setTitle("Check-up da Luli").setView(box)
+                .setPositiveButton("Jogar assim mesmo", (d, w) -> then.run())
+                .setNegativeButton("Cancelar", null).show();
+    }
+
     void openGame(String pkg) {
         openPackage = pkg;
+        labPackage = null;
         build();
     }
 
     @Override
     @SuppressWarnings("deprecation")
     public void onBackPressed() {
-        if (openPackage != null) openGame(null);
+        if (labPackage != null) openLab(null);
+        else if (openPackage != null) openGame(null);
         else super.onBackPressed();
     }
 
@@ -925,11 +991,24 @@ public class MainActivity extends Activity {
                             .show();
                 });
         gaming.hudSettings(page);
+        section(page, "PARTIDA");
+        LinearLayout match = card(page);
+        if (!tweaks.prefs.contains("checkup")) tweaks.prefs.edit().putBoolean("checkup", true).apply();
+        toggle(match, "Check-up antes de jogar", "A Luli avisa se o celular não está bem", "checkup", on -> {});
+        if (!tweaks.prefs.contains("heat_alert")) tweaks.prefs.edit().putBoolean("heat_alert", true).apply();
+        toggle(match, "Alerta de calor", "Aviso na tela aos 40° e 42°", "heat_alert", on -> {});
         section(page, "REATIVAR SHIZUKU");
         page.addView(new Ui.Chips(this, new String[]{"Senha do Shizuku", "Reativar agora"}, -1, i -> {
             if (i == 0) askToken();
             else reactivate();
         }), lp(-1, -2, dp(10)));
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            page.addView(new Ui.Chips(this, new String[]{"Pôr atalho nas notificações"}, -1, i -> addTile()),
+                    lp(-1, -2, dp(10)));
+        } else {
+            page.addView(Ui.label(this, "Atalho: edite o painel de notificações e arraste Reativar Shizuku."),
+                    lp(-1, -2, dp(10)));
+        }
         page.addView(new Ui.Chips(this, new String[]{"Ver o tutorial", "Ver novidades"}, -1, i -> {
             if (i == 1) {
                 news();
@@ -1028,7 +1107,7 @@ public class MainActivity extends Activity {
 
     // ---------------------------------------------------------------- Ações
 
-    private boolean ready() {
+    boolean ready() {
         if (Shell.allowed()) return true;
         askShizuku();
         return false;
@@ -1037,7 +1116,9 @@ public class MainActivity extends Activity {
     private void restore() {
         if (!ready()) return;
         stopService(new Intent(this, MeterService.class));
-        job(tweaks::restoreAll, ok -> {
+        Boost boost = new Boost(this);
+        // O modo volta primeiro; depois o padrão original.
+        job(() -> boost.restore() & tweaks.restoreAll(), ok -> {
             if (ok) {
                 toast("Padrão restaurado.");
                 build();

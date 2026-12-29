@@ -15,6 +15,10 @@ jobs:
         with: { distribution: temurin, java-version: '17' }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.11.1' }
+      - name: App de mentira, para testar o congelamento
+        run: |
+          gradle :app:assembleRelease --no-daemon -PappId=com.exemplo.vitima -PappName=Vitima
+          cp app/build/outputs/apk/release/app-release.apk vitima.apk
       - run: gradle :app:assembleRelease --no-daemon
         env:
           ORG_GRADLE_PROJECT_appId: com.neh.nexora
@@ -35,6 +39,7 @@ jobs:
           script: |
             adb install app/build/outputs/apk/release/app-release.apk
             adb install shizuku.apk
+            adb install vitima.apk
             python3 .github/teste/roteiro.py
       - uses: actions/upload-artifact@v4
         if: always()

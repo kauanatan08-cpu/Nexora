@@ -40,8 +40,24 @@ final class Tweaks {
     /** Guarda o valor de antes, só na primeira vez. */
     private void remember(String key, String command) {
         if (prefs.contains(key)) return;
+        String original = beforeBoost(command);
+        if (original != null) {
+            prefs.edit().putString(key, original).apply();
+            return;
+        }
         Shell.Result r = sh(command);
         if (r.ok()) prefs.edit().putString(key, r.out.trim()).apply();
+    }
+
+    /** Se um modo ligado já mudou este valor, devolve o que ele era antes do modo; senão null. */
+    private String beforeBoost(String command) {
+        if (!command.startsWith("settings get ")) return null;
+        String name = command.substring("settings get ".length());
+        String undo = prefs.getString("boost_undo", "");
+        if (name.equals("global zen_mode")) return undo.contains("cmd notification set_dnd off") ? "0" : null;
+        if (undo.contains("settings delete " + name + "\"")) return "null";
+        String found = match(undo, "settings put " + Pattern.quote(name) + " ([0-9.]+)\"");
+        return found.isEmpty() ? null : found;
     }
 
     private static String match(String text, String regex) {

@@ -54,6 +54,8 @@ public class MeterService extends Service {
     private boolean record;
     private int previousFilter = -1;
     private long lastSample, started;
+    private Ping ping;
+    private int alerted;
     private final List<Integer> recent = new ArrayList<>();
 
     @Override
@@ -100,8 +102,12 @@ public class MeterService extends Service {
         record = intent.getBooleanExtra(RECORD, true);
         engine = new FpsEngine(pkg);
         monitor = new Monitor(this);
+        session.batteryStart = batteryPercent();
         if (intent.getBooleanExtra(DND, false)) silence();
         if (intent.getBooleanExtra(HUD, false) && Settings.canDrawOverlays(this)) showHud();
+        if (view != null && getSharedPreferences("nexora", MODE_PRIVATE).getBoolean("hud_ping", true)) {
+            ping = new Ping();
+        }
 
         thread = new HandlerThread("session");
         thread.start();
@@ -159,6 +165,8 @@ public class MeterService extends Service {
         ActivityManager.MemoryInfo m = monitor.memory();
         int ramMb = (int) (m.availMem / 1_000_000);
         session.maxTemp = Math.max(session.maxTemp, temp);
+        session.charged |= getSystemService(android.os.BatteryManager.class).isCharging();
+        heatAlert(temp);
         session.maxThermal = Math.max(session.maxThermal, thermal);
         session.minRamMb = session.minRamMb < 0 ? ramMb : Math.min(session.minRamMb, ramMb);
         if (fps > 0) {
@@ -179,6 +187,23 @@ public class MeterService extends Service {
         }
         updateHud(fps, temp, ramMb);
         updateMenu(fps, temp, thermal, ramMb);
+    }
+
+    /** Avisa uma vez em cada degrau; só avisa de novo depois de esfriar abaixo de 39°. */
+    private void heatAlert(float temp) {
+        int level = temp >= HOT ? 2 : temp >= 40 ? 1 : 0;
+        if (temp < 39) alerted = 0;
+        if (level <= alerted) return;
+        alerted = level;
+        if (!getSharedPreferences("nexora", MODE_PRIVATE).getBoolean("heat_alert", true)) return;
+        String text = level == 2 ? "Luli: tá MUITO quente (" + Math.round(temp) + "°). Pare um pouco!"
+                : "Luli: esquentando (" + Math.round(temp) + "°). O FPS pode cair.";
+        main.post(() -> android.widget.Toast.makeText(this, text, android.widget.Toast.LENGTH_LONG).show());
+    }
+
+    private int batteryPercent() {
+        return getSystemService(android.os.BatteryManager.class)
+                .getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY);
     }
 
     private void updateMenu(int fps, float temp, int thermal, int ramMb) {
@@ -209,9 +234,14 @@ public class MeterService extends Service {
         out.append(String.format(br, "RAM livre %.1f GB", ramMb / 1000f));
         int cpu = monitor.cpuUsage();
         if (cpu >= 0) out.append(" · CPU ").append(cpu).append('%');
+        if (ping != null) {
+            out.append("\nPing (internet): ").append(ping.last() > 0 ? ping.last() + " ms" : "sem resposta");
+        }
         out.append("\nSessão: ").append(live.duration());
         if (!session.profile.isEmpty()) out.append("\nPerfil: ").append(session.profile);
-        open.update(out.toString(), Advisor.live(live, Shell.allowed()));
+        List<Integer> minute = new ArrayList<>(session.series.subList(Math.max(0, session.series.size() - 60),
+                session.series.size()));
+        open.update(out.toString(), Advisor.live(live, Shell.allowed()), minute);
     }
 
     /** Números dos quadros medidos até agora. */
@@ -239,6 +269,8 @@ public class MeterService extends Service {
         String number = (fps > 0 ? (estimated ? "~" : "") + fps : "--");
         boolean showFps = p.getBoolean("hud_fps", true) && Shell.allowed();
         String degrees = String.format(Locale.US, "%.0f°", temp);
+        int lag = ping == null ? -1 : ping.last();
+        String net = ping == null || !p.getBoolean("hud_ping", true) ? null : (lag > 0 ? lag + "ms" : "--ms");
         if (mascot != null) {
             double mean = 0;
             for (int v : recent) mean += v;
@@ -247,6 +279,7 @@ public class MeterService extends Service {
                 if (!alive || mascot == null) return;
                 mascot.set(showFps ? number : null, p.getBoolean("hud_temp", true) ? degrees : null,
                         temp, tired);
+                mascot.ping(net);
             });
             return;
         }
@@ -256,6 +289,7 @@ public class MeterService extends Service {
             parts.add(fps > 0 && !estimated ? String.format(Locale.US, "%.1f ms", 1000.0 / fps) : "-- ms");
         }
         if (p.getBoolean("hud_temp", true)) parts.add(degrees);
+        if (net != null) parts.add("ping " + net);
         if (p.getBoolean("hud_ram", false)) parts.add(String.format(Locale.US, "%.1f GB", ramMb / 1000f));
         String text = String.join("  ", parts);
         main.post(() -> {
@@ -332,6 +366,7 @@ public class MeterService extends Service {
     private void finish(long seconds) {
         engine.close();
         session.seconds = seconds;
+        session.batteryEnd = batteryPercent();
         fill(session);
         if (record && seconds >= 20) session.save(this);
     }
@@ -344,6 +379,11 @@ public class MeterService extends Service {
             if (n.isNotificationPolicyAccessGranted()) n.setInterruptionFilter(previousFilter);
         }
         if (menu != null) menu.close();
+        if (ping != null) {
+            session.ping = ping.average();
+            ping.stop();
+            ping = null;
+        }
         if (view != null) windows.removeView(view);
         view = null;
         if (alive) {

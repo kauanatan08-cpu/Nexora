@@ -38,6 +38,8 @@ final class HudMenu {
     private ExecutorService worker;
     private View view;
     private TextView now, apps, tips, dnd;
+    private final List<Integer> minute = new java.util.ArrayList<>();
+    private FpsGraph graph;
 
     HudMenu(MeterService service) {
         this.service = service;
@@ -54,10 +56,13 @@ final class HudMenu {
     }
 
     /** Chamado a cada segundo com os números da sessão. */
-    void update(String status, List<String> recommendations) {
+    void update(String status, List<String> recommendations, List<Integer> fps) {
         main.post(() -> {
             if (!open()) return;
             now.setText(status);
+            minute.clear();
+            minute.addAll(fps);
+            graph.invalidate();
             tips.setText("• " + String.join("\n• ", recommendations));
         });
     }
@@ -81,6 +86,9 @@ final class HudMenu {
 
         section(box, "AGORA");
         now = body(box, "Lendo…");
+        section(box, "FPS NO ÚLTIMO MINUTO");
+        graph = new FpsGraph(service, minute);
+        box.addView(graph, new LinearLayout.LayoutParams(-1, Ui.dp(service, 70)));
         section(box, "MEMÓRIA EM USO");
         apps = body(box, "Lendo…");
         button(box, "Atualizar lista", this::readApps);
