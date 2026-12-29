@@ -245,7 +245,8 @@ final class GamingScreens {
         android.widget.ScrollView scroll = new android.widget.ScrollView(a);
         scroll.addView(box);
         new AlertDialog.Builder(a).setTitle(s.when()).setView(scroll)
-                .setPositiveButton("OK", null)
+                .setPositiveButton("Cartão da Luli", (d, w) -> ResultCard.show(a, s))
+                .setNegativeButton("OK", null)
                 .setNeutralButton("Apagar", (d, w) -> {
                     if (s.file != null && s.file.delete()) a.rebuildHere();
                 }).show();
@@ -363,7 +364,7 @@ final class GamingScreens {
         }
         if (!a.tweaks.prefs.contains("hud_menu")) a.tweaks.prefs.edit().putBoolean("hud_menu", true).apply();
         if (!a.tweaks.prefs.contains("mascot")) a.tweaks.prefs.edit().putBoolean("mascot", true).apply();
-        a.toggle(box, "Mascote", "FPS na testa e temperatura no peito. Desligado, volta o contador", "mascot",
+        a.toggle(box, "Luli", "A mascote: FPS na testa e temperatura no peito. Desligada, volta o contador", "mascot",
                 on -> {});
         a.toggle(box, "Menu ao tocar no monitor", "Memória, recomendações e atalhos", "hud_menu", on -> {});
         mascotSize(box);
@@ -374,20 +375,25 @@ final class GamingScreens {
                 new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + a.getPackageName()))));
     }
 
-    /** De 44 a 136 dp de largura. */
+    /** De 28 a 260 dp de largura, com a Luli de exemplo no tamanho escolhido. */
     private void mascotSize(LinearLayout box) {
-        int min = 44, max = 136;
-        text(box, "Tamanho do mascote", 15, Ui.TEXT, 500, 14);
+        int min = 28, max = 260;
+        int chosen = Math.max(min, Math.min(max, a.tweaks.prefs.getInt("mascot_dp", 64)));
+        text(box, "Tamanho da Luli", 15, Ui.TEXT, 500, 14);
+        MascotView preview = new MascotView(a, a.dp(chosen));
+        preview.set("60", "36°", 36, false);
         SeekBar bar = new SeekBar(a);
         bar.setMax(max - min);
-        bar.setProgress(a.tweaks.prefs.getInt("mascot_dp", 64) - min);
-        bar.setContentDescription("Tamanho do mascote");
+        bar.setProgress(chosen - min);
+        bar.setContentDescription("Tamanho da Luli");
         bar.setProgressTintList(ColorStateList.valueOf(Ui.MAIN));
         bar.setThumbTintList(ColorStateList.valueOf(Ui.MAIN));
         bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override
             public void onProgressChanged(SeekBar s, int value, boolean fromUser) {
-                if (fromUser) a.tweaks.prefs.edit().putInt("mascot_dp", min + value).apply();
+                if (!fromUser) return;
+                a.tweaks.prefs.edit().putInt("mascot_dp", min + value).apply();
+                preview.resize(a.dp(min + value));
             }
 
             @Override
@@ -400,6 +406,10 @@ final class GamingScreens {
             }
         });
         box.addView(bar, lp(-1, -2, a.dp(8)));
+        LinearLayout.LayoutParams center = new LinearLayout.LayoutParams(-2, -2);
+        center.gravity = Gravity.CENTER_HORIZONTAL;
+        center.topMargin = a.dp(8);
+        box.addView(preview, center);
     }
 
     private void chips(LinearLayout box, String name, String[] options, String key) {

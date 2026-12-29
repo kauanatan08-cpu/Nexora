@@ -24,19 +24,35 @@ final class MascotView extends View {
     /** 0 tranquilo, 1 preocupado, 2 sofrendo, 3 bravo. */
     private static final int[] TINT = {0, 0x45FF9F1C, 0x70FF7A00, 0x85FF2D20};
     private final Path drop = new Path();
-    private final int size;
+    private int size;
+    private boolean still;
     /** Quanto menor o mascote, maiores os números em relação a ele, para continuar legível. */
-    private final float boost;
+    private float boost;
     private String fps, temp;
     private int stress;
     private boolean tired;
 
     MascotView(Context c, int size) {
         super(c);
-        this.size = size;
-        boost = Math.max(1, Math.min(1.45f, 84 * c.getResources().getDisplayMetrics().density / size));
+        resize(size);
         art = BitmapFactory.decodeResource(c.getResources(), R.drawable.mascote);
-        setContentDescription("Mascote do Nexora. Toque para abrir o menu");
+        setContentDescription("Luli, a mascote do Nexora. Toque para abrir o menu");
+    }
+
+    /** Largura em pixels. */
+    void resize(int width) {
+        size = width;
+        boost = Math.max(1, Math.min(1.45f, 84 * getResources().getDisplayMetrics().density / width));
+        requestLayout();
+        invalidate();
+    }
+
+    /** Uma pose parada, para desenhar em imagens. mood vai de 0 (tranquila) a 3 (brava). */
+    static MascotView still(Context c, int width, int mood) {
+        MascotView m = new MascotView(c, width);
+        m.still = true;
+        m.set(null, null, new float[]{30, 39, 41, 43}[mood], false);
+        return m;
     }
 
     /** null esconde o número. */
@@ -59,7 +75,7 @@ final class MascotView extends View {
 
     @Override
     protected void onDraw(Canvas c) {
-        long t = SystemClock.uptimeMillis();
+        long t = still ? 1000 : SystemClock.uptimeMillis();
         float scale = size / W;
         c.scale(scale, scale);
         // Treme quando está muito quente.
@@ -83,7 +99,7 @@ final class MascotView extends View {
             c.drawRoundRect(506 - 2 * half, 753 - half, 506 + 2 * half, 753 + half, half, half, paint);
             number(c, temp, 506, 753 + 36 * boost, 104 * boost);
         }
-        postInvalidateDelayed(80);
+        if (!still) postInvalidateDelayed(80);
     }
 
     /** Fechado (piscando) ou meio fechado (cansado). */

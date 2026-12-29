@@ -16,8 +16,8 @@ android {
         minSdk 30
         targetSdk 35
         // Para lançar versão nova: aumente os dois.
-        versionCode 15
-        versionName '2.5.1-beta'
+        versionCode 16
+        versionName '2.6.0-beta'
     }
     signingConfigs {
         if (chave) {
