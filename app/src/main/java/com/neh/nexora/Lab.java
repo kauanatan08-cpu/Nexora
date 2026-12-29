@@ -24,7 +24,7 @@ final class Lab {
     }
 
     void screen(LinearLayout page, String pkg) {
-        a.title(page, "Laboratório", "DA LULI · " + Games.name(a, pkg).toUpperCase(Locale.ROOT));
+        a.title(page, "Laboratório", "DA LULI · " + (pkg.equals(Tweaks.FORTNITE) ? "Fortnite" : Games.name(a, pkg)).toUpperCase(Locale.ROOT));
         new Modes(a).banner(page);
         LinearLayout intro = a.card(page);
         intro.addView(Ui.text(a, "Jogue uma partida em cada teste, parecida e com pelo menos 2 minutos. Depois volte "
@@ -45,8 +45,8 @@ final class Lab {
             Session s = results[i];
             String info = "Ainda não testado.";
             if (s != null) {
-                info = Math.round(s.fps) + " FPS · estabilidade " + Math.round(ResultCard.steady(s)) + "% · "
-                        + Math.round(s.maxTemp) + "° · " + s.duration();
+                info = (s.fps > 0 ? Math.round(s.fps) + " FPS · estabilidade " + Math.round(ResultCard.steady(s)) + "% · "
+                        : "") + Math.round(s.maxTemp) + "° · " + s.duration();
                 if (s.seconds < MIN_SECONDS) info += "\nCurto demais: não entra na comparação.";
                 else if (s.fps <= 0) info += "\nSem FPS medido: não entra na comparação.";
             }

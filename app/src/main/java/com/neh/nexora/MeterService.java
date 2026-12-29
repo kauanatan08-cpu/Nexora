@@ -56,6 +56,7 @@ public class MeterService extends Service {
     private long lastSample, started;
     private Ping ping;
     private int alerted;
+    private View bubble;
     private final List<Integer> recent = new ArrayList<>();
 
     @Override
@@ -198,7 +199,50 @@ public class MeterService extends Service {
         if (!getSharedPreferences("nexora", MODE_PRIVATE).getBoolean("heat_alert", true)) return;
         String text = level == 2 ? "Luli: tá MUITO quente (" + Math.round(temp) + "°). Pare um pouco!"
                 : "Luli: esquentando (" + Math.round(temp) + "°). O FPS pode cair.";
-        main.post(() -> android.widget.Toast.makeText(this, text, android.widget.Toast.LENGTH_LONG).show());
+        main.post(() -> warn(text, level + 1));
+    }
+
+    /**
+     * Balão por cima do jogo. Um aviso comum do Android some se as notificações do app estiverem
+     * bloqueadas, por isso usa a mesma permissão do monitor; sem ela, tenta o aviso comum.
+     */
+    private void warn(String text, int mood) {
+        if (!alive) return;
+        if (!Settings.canDrawOverlays(this)) {
+            android.widget.Toast.makeText(this, text, android.widget.Toast.LENGTH_LONG).show();
+            return;
+        }
+        removeBubble();
+        android.widget.LinearLayout box = new android.widget.LinearLayout(this);
+        box.setGravity(Gravity.CENTER_VERTICAL);
+        box.setPadding(Ui.dp(this, 10), Ui.dp(this, 6), Ui.dp(this, 16), Ui.dp(this, 6));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(0xF2160826);
+        bg.setCornerRadius(Ui.dp(this, 30));
+        bg.setStroke(Ui.dp(this, 2), 0xFFFF6B6B);
+        box.setBackground(bg);
+        box.addView(MascotView.still(this, Ui.dp(this, 46), mood));
+        TextView message = Ui.text(this, text, 13, Ui.TEXT, 700, 0);
+        message.setPadding(Ui.dp(this, 10), 0, 0, 0);
+        message.setMaxWidth(Ui.dp(this, 230));
+        box.addView(message);
+        WindowManager.LayoutParams p = new WindowManager.LayoutParams(-2, -2,
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
+                PixelFormat.TRANSLUCENT);
+        p.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
+        p.y = Ui.dp(this, 48);
+        // Sem isto o Android 12+ bloquearia toques no jogo por baixo do balão.
+        p.alpha = .8f;
+        getSystemService(WindowManager.class).addView(box, p);
+        bubble = box;
+        main.postDelayed(this::removeBubble, 6000);
+    }
+
+    private void removeBubble() {
+        if (bubble == null) return;
+        getSystemService(WindowManager.class).removeView(bubble);
+        bubble = null;
     }
 
     private int batteryPercent() {
@@ -378,6 +422,7 @@ public class MeterService extends Service {
             NotificationManager n = getSystemService(NotificationManager.class);
             if (n.isNotificationPolicyAccessGranted()) n.setInterruptionFilter(previousFilter);
         }
+        removeBubble();
         if (menu != null) menu.close();
         if (ping != null) {
             session.ping = ping.average();
