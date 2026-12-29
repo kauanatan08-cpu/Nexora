@@ -141,6 +141,7 @@ final class Modes {
                 .setMessage("Os apps pausados não mandam notificação nem tocam alarme até você descongelar. "
                         + "A tela fica borrada em 480p.\n\nPara voltar: abra o Nexora e toque em Descongelar "
                         + "(precisa do Shizuku). Não desinstale o Nexora com o modo ligado.\n\n"
+                        + "Se o Android avisar que a localização foi desligada, toque em Fechar.\n\n"
                         + "Pode não dar ganho nenhum. Use o Laboratório da Luli para medir.")
                 .setPositiveButton("Ligar", (d, w) -> start(Boost.EXTREME, boost -> boost.extreme(on, a.maxHz())))
                 .setNegativeButton("Cancelar", null).show();

@@ -19,6 +19,10 @@ jobs:
         run: |
           gradle :app:assembleRelease --no-daemon -PappId=com.exemplo.vitima -PappName=Vitima
           cp app/build/outputs/apk/release/app-release.apk vitima.apk
+          sed -i 's/android:allowBackup="false"/android:allowBackup="false" android:appCategory="game"/' app/src/main/AndroidManifest.xml
+          gradle :app:assembleRelease --no-daemon -PappId=com.exemplo.jogo -PappName=Zeta
+          cp app/build/outputs/apk/release/app-release.apk jogo.apk
+          git checkout app/src/main/AndroidManifest.xml
       - run: gradle :app:assembleRelease --no-daemon
         env:
           ORG_GRADLE_PROJECT_appId: com.neh.nexora
@@ -40,6 +44,7 @@ jobs:
             adb install app/build/outputs/apk/release/app-release.apk
             adb install shizuku.apk
             adb install vitima.apk
+            adb install jogo.apk
             python3 .github/teste/roteiro.py
       - uses: actions/upload-artifact@v4
         if: always()

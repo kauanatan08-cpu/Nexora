@@ -25,6 +25,7 @@ final class Lab {
 
     void screen(LinearLayout page, String pkg) {
         a.title(page, "Laboratório", "DA LULI · " + Games.name(a, pkg).toUpperCase(Locale.ROOT));
+        new Modes(a).banner(page);
         LinearLayout intro = a.card(page);
         intro.addView(Ui.text(a, "Jogue uma partida em cada teste, parecida e com pelo menos 2 minutos. Depois volte "
                         + "ao Nexora. A Luli compara FPS, estabilidade e calor e diz qual ganhou.\n\n"
@@ -134,8 +135,11 @@ final class Lab {
             return ok;
         }, ok -> {
             if (!ok) {
-                a.alert("Não deu para preparar o teste", a.tweaks.report().isEmpty()
-                        ? "Não consegui ligar ou desfazer um modo." : a.tweaks.report());
+                String report = a.tweaks.report();
+                a.alert("Não deu para preparar o teste", report.contains("not of game type")
+                        ? "O Android não reconhece este app como jogo, então não dá para mudar a resolução interna dele."
+                        : report.isEmpty() ? "Não consegui ligar ou desfazer um modo." : report);
+                a.rebuildHere();
                 return;
             }
             a.startSession(pkg, "Lab · " + NAMES[i], 0, false, true, true, true);
