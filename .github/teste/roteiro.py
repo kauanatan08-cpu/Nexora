@@ -104,7 +104,7 @@ tap("DESCONGELAR", scroll=2); time.sleep(25); estado("depois do extremo"); shot(
 
 tap("MODO COMPETI", scroll=8); tap("Vitima", scroll=3); shot("12-competicao-apps")
 tap("Ativar", scroll=0, last=True); time.sleep(12); estado("competicao")
-tap("OK", scroll=0, last=True); topo(); tap("VOLTAR TUDO", scroll=2); time.sleep(12); estado("depois da competicao")
+tap("OK", scroll=0, last=True); adb("shell", "am", "force-stop", PKG); start(); tap("Fortnite", last=True); tap("VOLTAR TUDO", scroll=1); time.sleep(12); estado("depois da competicao")
 
 tap("Laboratório da Luli", scroll=8); shot("13-laboratorio")
 adb("shell", "am", "force-stop", PKG)
