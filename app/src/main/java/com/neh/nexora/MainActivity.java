@@ -11,6 +11,8 @@ import android.graphics.Color;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.provider.Settings;
+import android.text.InputType;
+import android.widget.EditText;
 import android.content.res.Configuration;
 import android.graphics.drawable.GradientDrawable;
 import android.os.BatteryManager;
@@ -102,7 +104,10 @@ public class MainActivity extends Activity {
             step = state.getInt("step", step);
             openPackage = state.getString("game");
         }
-        Shell.onChange = () -> main.post(() -> refresh.run());
+        Shell.onChange = () -> main.post(() -> {
+            refresh.run();
+            if (!isDestroyed()) worker.execute(() -> Reactivate.grant(this));
+        });
         Shizuku.addBinderReceivedListenerSticky(binder);
         Shizuku.addBinderDeadListener(dead);
         Shizuku.addRequestPermissionResultListener(permission);
@@ -433,6 +438,8 @@ public class MainActivity extends Activity {
                         before, memory().availMem / 1e9f));
             });
         }));
+        page.addView(new Ui.Chips(this, new String[]{"Reativar Shizuku"}, -1, i -> reactivate()),
+                lp(-1, -2, dp(14)));
         TextView status = shizukuLine();
         page.addView(status);
 
@@ -460,6 +467,49 @@ public class MainActivity extends Activity {
         box.addView(Ui.label(this, name));
         row.addView(box, new LinearLayout.LayoutParams(0, -2, 1));
         return value;
+    }
+
+    /** Um toque: liga a depuração e manda o Shizuku iniciar. */
+    private void reactivate() {
+        String token = tweaks.prefs.getString(Reactivate.TOKEN, "");
+        if (token.isEmpty()) {
+            askToken();
+        } else if (!Reactivate.permitted(this) && !Shell.allowed()) {
+            alert("Falta uma vez", "Ligue o Shizuku manualmente e abra o Nexora. Ele pega a permissão sozinho e, "
+                    + "daí em diante, este botão funciona.");
+        } else if (busy) {
+            toast("Ainda aplicando, espere um pouco.");
+        } else {
+            busy = true;
+            toast("Ligando o Shizuku…");
+            worker.execute(() -> {
+                Reactivate.grant(this);
+                String result = Reactivate.run(this, token);
+                main.post(() -> {
+                    busy = false;
+                    if (isDestroyed()) return;
+                    Shell.connect();
+                    refresh.run();
+                    alert("Shizuku", result);
+                });
+            });
+        }
+    }
+
+    private void askToken() {
+        EditText input = new EditText(this);
+        input.setSingleLine();
+        input.setHint("Cole a senha (auth)");
+        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        new AlertDialog.Builder(this).setTitle("Senha do Shizuku")
+                .setMessage("No Shizuku do thedjchi, toque em View intents e copie o valor de auth. "
+                        + "Ela fica só neste aparelho.")
+                .setView(input)
+                .setPositiveButton("Salvar", (d, w) -> {
+                    tweaks.prefs.edit().putString(Reactivate.TOKEN, input.getText().toString().trim()).apply();
+                    toast("Senha salva.");
+                })
+                .setNegativeButton("Cancelar", null).show();
     }
 
     // ---------------------------------------------------------------- Jogo
@@ -643,6 +693,7 @@ public class MainActivity extends Activity {
     private void debugOffThen(Runnable then) {
         busy = true;
         worker.execute(() -> {
+            Reactivate.grant(this);
             tweaks.debugOff();
             SystemClock.sleep(800);
             boolean still = Settings.Global.getInt(getContentResolver(), Settings.Global.ADB_ENABLED, 0) != 0;
@@ -874,6 +925,11 @@ public class MainActivity extends Activity {
                             .show();
                 });
         gaming.hudSettings(page);
+        section(page, "REATIVAR SHIZUKU");
+        page.addView(new Ui.Chips(this, new String[]{"Senha do Shizuku", "Reativar agora"}, -1, i -> {
+            if (i == 0) askToken();
+            else reactivate();
+        }), lp(-1, -2, dp(10)));
         page.addView(new Ui.Chips(this, new String[]{"Ver o tutorial", "Ver novidades"}, -1, i -> {
             if (i == 1) {
                 news();
