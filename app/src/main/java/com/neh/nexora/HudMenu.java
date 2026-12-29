@@ -136,7 +136,7 @@ final class HudMenu {
         int headWidth = Ui.dp(service, 160);
         int headHeight = headWidth * 289 / 512;
         int overlap = Ui.dp(service, 12);
-        int mouthHeight = Math.min(Ui.dp(service, 470), screenHeight * 92 / 100 - headHeight + overlap);
+        int mouthHeight = Math.min(Ui.dp(service, 470), screenHeight * 80 / 100 - headHeight + overlap);
 
         LinearLayout column = new LinearLayout(service);
         column.setOrientation(LinearLayout.VERTICAL);
