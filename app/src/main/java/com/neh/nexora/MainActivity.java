@@ -122,7 +122,7 @@ public class MainActivity extends Activity {
         NewsDialog.show(this, () -> tweaks.prefs.edit().putInt("seen_version", BuildConfig.VERSION_CODE).apply());
     }
 
-    private static final int PICK_MODEL = 7;
+    private static final int PICK_MODEL = 8;
     private LuliChat chat;
 
     void openChat() {
