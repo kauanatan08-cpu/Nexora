@@ -351,6 +351,7 @@ public class MeterService extends Service {
         if (p.getBoolean("mascot", true)) {
             mascot = new MascotView(this, Ui.dp(this, p.getInt("mascot_dp", 64)));
             mascot.setAlpha(new float[]{.65f, .9f, 1f}[alpha]);
+            mascot.animated = p.getBoolean("mascot_anim", false);
             view = mascot;
         } else {
             counter = Ui.text(this, "Nexora", new float[]{10, 12, 15}[chosen], Ui.TEXT, 700, 0);

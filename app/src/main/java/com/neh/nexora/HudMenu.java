@@ -84,6 +84,13 @@ final class HudMenu {
         head.addView(x, new LinearLayout.LayoutParams(Ui.dp(service, 40), Ui.dp(service, 32)));
         box.addView(head);
 
+        section(box, "PERGUNTE PRA LULI");
+        LinearLayout reply = new LinearLayout(service);
+        reply.setOrientation(LinearLayout.VERTICAL);
+        for (String topic : new String[]{Brain.LAG, Brain.HOT, Brain.MEMORY, Brain.LOWER, Brain.BACK}) {
+            button(box, topic, () -> answer(reply, topic));
+        }
+        box.addView(reply);
         section(box, "AGORA");
         now = body(box, "Lendo…");
         section(box, "FPS NO ÚLTIMO MINUTO");
@@ -272,6 +279,23 @@ final class HudMenu {
                 if (open()) apps.setText(text);
             });
         });
+    }
+
+    /** Resposta pelas regras; a IA não roda durante a partida para não tirar memória do jogo. */
+    private void answer(LinearLayout reply, String topic) {
+        Brain brain = new Brain(service);
+        Brain.Answer a = brain.answer(topic);
+        reply.removeAllViews();
+        TextView text = body(reply, a.text);
+        text.setPadding(0, Ui.dp(service, 10), 0, 0);
+        for (Brain.Action action : a.actions) {
+            button(reply, action.label, () -> worker.execute(() -> {
+                String result = brain.apply(action.id, new Tweaks(service));
+                main.post(() -> {
+                    if (open()) text.setText(result);
+                });
+            }));
+        }
     }
 
     private void freeRam() {

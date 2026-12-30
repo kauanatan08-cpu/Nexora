@@ -374,6 +374,7 @@ final class GamingScreens {
         if (!a.tweaks.prefs.contains("mascot")) a.tweaks.prefs.edit().putBoolean("mascot", true).apply();
         a.toggle(box, "Luli", "A mascote: FPS na testa e temperatura no peito. Desligada, volta o contador", "mascot",
                 on -> {});
+        a.toggle(box, "Luli animada no jogo", "Piscar e flutuar gasta um pouco mais", "mascot_anim", on -> {});
         a.toggle(box, "Menu ao tocar no monitor", "Memória, recomendações e atalhos", "hud_menu", on -> {});
         mascotSize(box);
         chips(box, "Tamanho do contador", new String[]{"Pequeno", "Médio", "Grande"}, "hud_size");

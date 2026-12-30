@@ -29,6 +29,7 @@ final class MascotView extends View {
     /** Quanto menor o mascote, maiores os números em relação a ele, para continuar legível. */
     private float boost;
     private String fps, temp, ping;
+    boolean animated = true;
     private int stress;
     private boolean tired;
 
@@ -81,7 +82,7 @@ final class MascotView extends View {
 
     @Override
     protected void onDraw(Canvas c) {
-        long t = still ? 1000 : SystemClock.uptimeMillis();
+        long t = still || !animated ? 1000 : SystemClock.uptimeMillis();
         float scale = size / W;
         c.scale(scale, scale);
         // Treme quando está muito quente.
@@ -112,7 +113,7 @@ final class MascotView extends View {
             c.drawRoundRect(506 - 2.6f * half, 935 - half, 506 + 2.6f * half, 935 + half, half, half, paint);
             number(c, ping, 506, 935 + 27 * boost, 76 * boost);
         }
-        if (!still) postInvalidateDelayed(80);
+        if (!still && animated) postInvalidateDelayed(80);
     }
 
     /** Fechado (piscando) ou meio fechado (cansado). */

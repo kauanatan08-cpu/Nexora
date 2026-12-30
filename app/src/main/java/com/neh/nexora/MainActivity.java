@@ -62,7 +62,7 @@ public class MainActivity extends Activity {
     private static final String[] PRESET_NAMES = {"Recomendado", "Performance", "Equilíbrio", "Manual"};
     private static final String[] PRESET_HINTS = {
             "600p · 30 FPS · resolução interna 30%",
-            "540p · 60 FPS · resolução interna 40% · performance fixa",
+            "540p · 30 FPS · resolução interna 30%",
             "720p · 30 FPS · resolução interna 50%",
             "Personalizado: ajuste cada detalhe."};
     private static final int[] DPIS = {0, 240, 280, 320, 360, 400, 440, 480};
@@ -120,6 +120,49 @@ public class MainActivity extends Activity {
 
     private void news() {
         NewsDialog.show(this, () -> tweaks.prefs.edit().putInt("seen_version", BuildConfig.VERSION_CODE).apply());
+    }
+
+    private static final int PICK_MODEL = 7;
+    private LuliChat chat;
+
+    void openChat() {
+        chat = new LuliChat(this);
+        chat.show();
+    }
+
+    /** O modelo sai da memória quando o app vai para trás, para não disputar com o jogo. */
+    @Override
+    protected void onStop() {
+        super.onStop();
+        if (chat != null) chat.dismiss();
+    }
+
+    @Override
+    @SuppressWarnings("deprecation")
+    protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request != PICK_MODEL || result != RESULT_OK || data == null || data.getData() == null) return;
+        android.net.Uri uri = data.getData();
+        toast("Copiando o modelo, espere…");
+        java.io.File target = LuliAi.model(this);
+        new Thread(() -> {
+            java.io.File part = new java.io.File(target.getPath() + ".parte");
+            boolean ok = false;
+            try (java.io.InputStream in = getContentResolver().openInputStream(uri)) {
+                java.nio.file.Files.copy(in, part.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                // Menor que isso não é o modelo (página de erro ou download pela metade).
+                ok = part.length() > 200_000_000L && part.renameTo(target);
+            } catch (Exception ignored) {
+            }
+            if (!ok) part.delete();
+            boolean done = ok;
+            main.post(() -> {
+                if (isDestroyed()) return;
+                alert("IA da Luli", done ? "Modelo instalado. Pode apagar o arquivo dos Downloads para liberar espaço."
+                        : "Não deu para usar esse arquivo. Confira se o download terminou e se há espaço livre.");
+                rebuildHere();
+            });
+        }).start();
     }
 
     @Override
@@ -404,6 +447,7 @@ public class MainActivity extends Activity {
 
     private void home(LinearLayout page) {
         new Modes(this).banner(page);
+        page.addView(new Ui.Chips(this, new String[]{"Falar com a Luli"}, -1, i -> openChat()), lp(-1, -2, dp(14)));
         FrameLayout center = new FrameLayout(this);
         Glass lens = new Glass(this, 130);
         FrameLayout.LayoutParams lensSize = new FrameLayout.LayoutParams(dp(222), dp(222), Gravity.CENTER);
@@ -639,7 +683,7 @@ public class MainActivity extends Activity {
     private void applyPreset(int i) {
         SharedPreferences.Editor e = tweaks.prefs.edit().putString("preset", PRESET_IDS[i]);
         if (i == 0) preset(e, 600, 30, 30, true, false);
-        if (i == 1) preset(e, 540, 40, 60, true, true);
+        if (i == 1) preset(e, 540, 30, 30, true, false);
         if (i == 2) preset(e, 720, 50, 30, false, false);
         e.apply();
     }
@@ -668,7 +712,7 @@ public class MainActivity extends Activity {
     private void apply() {
         // Com o Modo Extremo segurando a tela em 480p, o perfil não mexe nela.
         boolean locked = new Boost(this).screenLocked();
-        int scale = locked ? Math.min(50, tweaks.prefs.getInt("scale", 100)) : tweaks.prefs.getInt("scale", 100), fps = tweaks.prefs.getInt("fps", 0);
+        int scale = locked && Boost.EXTREME.equals(new Boost(this).active()) ? Math.min(50, tweaks.prefs.getInt("scale", 100)) : tweaks.prefs.getInt("scale", 100), fps = tweaks.prefs.getInt("fps", 0);
         int width = tweaks.prefs.getInt("width", 0), dpi = tweaks.prefs.getInt("dpi", 0);
         boolean clean = tweaks.prefs.getBoolean("clean", false);
         boolean[] extras = {true};
@@ -677,7 +721,7 @@ public class MainActivity extends Activity {
         boolean deep = tweaks.prefs.getBoolean("deep", false);
         boolean meter = tweaks.prefs.getBoolean("meter", false);
         boolean record = tweaks.prefs.getBoolean("record", true);
-        String profile = android ? "Performance do Android" : (locked ? "480p" : width == 0 ? "tela nativa" : width + "p")
+        String profile = android ? "Performance do Android" : (locked ? "tela reduzida" : width == 0 ? "tela nativa" : width + "p")
                 + " · interna " + scale + "% · " + (fps == 0 ? "FPS livre" : fps + " FPS");
         Set<String> keep = essentialApps();
         stopService(new Intent(this, MeterService.class));
@@ -997,6 +1041,28 @@ public class MainActivity extends Activity {
         toggle(match, "Check-up antes de jogar", "A Luli avisa se o celular não está bem", "checkup", on -> {});
         if (!tweaks.prefs.contains("heat_alert")) tweaks.prefs.edit().putBoolean("heat_alert", true).apply();
         toggle(match, "Alerta de calor", "Aviso na tela aos 40° e 42°", "heat_alert", on -> {});
+        section(page, "IA DA LULI (OPCIONAL)");
+        LinearLayout brain = card(page);
+        boolean has = LuliAi.model(this).exists();
+        brain.addView(Ui.text(this, has ? "Modelo instalado. A Luli já conversa no chat."
+                : "Baixe o arquivo gemma3-1b-it-int4.task (529 MB) e escolha ele aqui. Roda no celular, sem internet.",
+                13, Ui.MUTED, 500, 0), lp(-1, -2, dp(12)));
+        brain.addView(new Ui.Chips(this, has ? new String[]{"Abrir o chat", "Apagar modelo"}
+                : new String[]{"Página do download", "Escolher arquivo"}, -1, i -> {
+            if (has && i == 0) openChat();
+            else if (has) {
+                LuliAi.model(this).delete();
+                rebuildHere();
+            } else if (i == 0) {
+                startActivity(new Intent(Intent.ACTION_VIEW,
+                        android.net.Uri.parse("https://huggingface.co/litert-community/Gemma3-1B-IT/tree/main")));
+            } else {
+                startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                        .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), PICK_MODEL);
+            }
+        }), lp(-1, -2, dp(10)));
+        brain.addView(new View(this), lp(-1, dp(10), 0));
+
         section(page, "REATIVAR SHIZUKU");
         page.addView(new Ui.Chips(this, new String[]{"Senha do Shizuku", "Reativar agora"}, -1, i -> {
             if (i == 0) askToken();

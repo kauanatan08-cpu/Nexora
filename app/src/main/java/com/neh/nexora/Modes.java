@@ -107,11 +107,11 @@ final class Modes {
                 .setPositiveButton("Ativar", (dialog, w) -> {
                     Set<String> now = packages.stream().filter(chosen::contains).collect(Collectors.toSet());
                     a.tweaks.prefs.edit().putStringSet("comp_apps", now).apply();
-                    start(Boost.COMPETITION, boost -> boost.competition(now, a.maxHz()));
+                    start(Boost.COMPETITION, boost -> boost.competition(now));
                 })
                 .setNegativeButton("Cancelar", null);
         if (packages.isEmpty()) {
-            d.setMessage("Nenhum app para pausar. O modo ainda limpa a RAM, fixa o Hz no máximo e liga o Não perturbe.");
+            d.setMessage("Nenhum app para pausar. O modo ainda limpa a RAM, põe a tela em 60 Hz e liga o Não perturbe.");
         } else {
             d.setMultiChoiceItems(apps.values().toArray(new String[0]), marked, (dialog, i, on) -> {
                 if (on) chosen.add(packages.get(i));
@@ -143,7 +143,7 @@ final class Modes {
                         + "(precisa do Shizuku). Não desinstale o Nexora com o modo ligado.\n\n"
                         + "Se o Android avisar que a localização foi desligada, toque em Fechar.\n\n"
                         + "Pode não dar ganho nenhum. Use o Laboratório da Luli para medir.")
-                .setPositiveButton("Ligar", (d, w) -> start(Boost.EXTREME, boost -> boost.extreme(on, a.maxHz())))
+                .setPositiveButton("Ligar", (d, w) -> start(Boost.EXTREME, boost -> boost.extreme(on)))
                 .setNegativeButton("Cancelar", null).show();
     }
 

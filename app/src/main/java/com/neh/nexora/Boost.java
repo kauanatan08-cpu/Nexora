@@ -146,23 +146,22 @@ final class Boost {
 
     // ------------------------------------------------------------ Modos
 
-    boolean competition(Set<String> apps, float maxHz) {
+    boolean competition(Set<String> apps) {
         if (!restore()) return false;
         refused.clear();
         p.edit().putString(MODE, COMPETITION).putBoolean(SCREEN, false).commit();
         Set<String> keep = protectedWithShell();
         for (String pkg : apps) if (!keep.contains(pkg)) suspend(pkg);
         Shell.run("am kill-all");
-        String hz = String.format(java.util.Locale.US, "%.1f", maxHz);
-        setting("120 Hz", "system", "min_refresh_rate", hz);
-        setting("120 Hz", "system", "peak_refresh_rate", hz);
+        setting("60 Hz", "system", "min_refresh_rate", "60.0");
+        setting("60 Hz", "system", "peak_refresh_rate", "60.0");
         silence();
         setting("Busca de Wi-Fi", "global", "wifi_scan_always_enabled", "0");
         setting("Busca Bluetooth", "global", "ble_scan_always_enabled", "0");
         return true;
     }
 
-    boolean extreme(boolean[] on, float maxHz) {
+    boolean extreme(boolean[] on) {
         if (!restore()) return false;
         refused.clear();
         p.edit().putString(MODE, EXTREME).putBoolean(SCREEN, false).commit();
@@ -189,9 +188,8 @@ final class Boost {
         silence();
         setting("Busca de Wi-Fi", "global", "wifi_scan_always_enabled", "0");
         setting("Busca Bluetooth", "global", "ble_scan_always_enabled", "0");
-        String hz = String.format(java.util.Locale.US, "%.1f", maxHz);
-        setting("Hz máximo", "system", "min_refresh_rate", hz);
-        setting("Hz máximo", "system", "peak_refresh_rate", hz);
+        setting("60 Hz", "system", "min_refresh_rate", "60.0");
+        setting("60 Hz", "system", "peak_refresh_rate", "60.0");
         if (on[RADIOS]) radios();
         if (on[MOBILE] && onWifi() && "1".equals(value("settings get global mobile_data"))) {
             change("Dados móveis", "svc data disable", "svc data enable");
@@ -200,7 +198,7 @@ final class Boost {
             change("Google Play Services", "pm disable-user --user 0 " + GMS, "pm enable " + GMS);
         }
         // Por último, porque redesenha a tela.
-        if (on[SMALL_SCREEN]) smallScreen();
+        if (on[SMALL_SCREEN]) resize(480);
         return true;
     }
 
@@ -228,7 +226,7 @@ final class Boost {
         return n != null && n.hasTransport(NetworkCapabilities.TRANSPORT_WIFI);
     }
 
-    private void smallScreen() {
+    private void resize(int width) {
         String physical = find(value("wm size"), "Physical size: (\\d+x\\d+)");
         String density = find(value("wm density"), "Physical density: (\\d+)");
         String before = find(value("wm size"), "Override size: (\\d+x\\d+)");
@@ -239,11 +237,11 @@ final class Boost {
         }
         String[] s = physical.split("x");
         int w = Integer.parseInt(s[0]), h = Integer.parseInt(s[1]);
-        if (w <= 480) return;
-        int height = Math.round(h * (480f / w) / 2f) * 2;
-        int dpi = Math.round(Integer.parseInt(density) * (480f / w));
+        if (w <= width) return;
+        int height = Math.round(h * (width / (float) w) / 2f) * 2;
+        int dpi = Math.round(Integer.parseInt(density) * (width / (float) w));
         p.edit().putBoolean(SCREEN, true).commit();
-        change("Tela em 480p", "wm size 480x" + height,
+        change("Tela em " + width + "p", "wm size " + width + "x" + height,
                 before.isEmpty() ? "wm size reset" : "wm size " + before);
         change("DPI", "wm density " + dpi,
                 beforeDensity.isEmpty() ? "wm density reset" : "wm density " + beforeDensity);
@@ -266,6 +264,34 @@ final class Boost {
         String before = value("settings get global zen_mode");
         if (!before.equals("0")) return;
         change("Não perturbe", "cmd notification set_dnd priority", "cmd notification set_dnd off");
+    }
+
+    /** Um ajuste pedido à Luli. Entra na mesma lista de desfazer dos modos. */
+    boolean luli(String id) {
+        refused.clear();
+        if (active().isEmpty()) p.edit().putString(MODE, "Ajustes da Luli").putBoolean(SCREEN, false).commit();
+        if (Brain.HZ60.equals(id)) {
+            setting("60 Hz", "system", "min_refresh_rate", "60.0");
+            setting("60 Hz", "system", "peak_refresh_rate", "60.0");
+        } else if (Brain.DIM.equals(id)) {
+            String now = value("settings get system screen_brightness");
+            setting("Brilho", "system", "screen_brightness_mode", "0");
+            if (now.matches("\\d+")) {
+                setting("Brilho", "system", "screen_brightness",
+                        String.valueOf(Math.max(8, Integer.parseInt(now) / 2)));
+            }
+        } else if (Brain.DND.equals(id)) {
+            silence();
+        } else if (Brain.R720.equals(id)) {
+            resize(720);
+        } else if (Brain.R600.equals(id)) {
+            resize(600);
+        } else if (Brain.R540.equals(id)) {
+            resize(540);
+        } else {
+            return false;
+        }
+        return refused.isEmpty();
     }
 
     // ------------------------------------------------------------ Voltar

@@ -119,12 +119,11 @@ final class Lab {
         boolean fortnite = pkg.equals(Tweaks.FORTNITE);
         boolean[] extreme = new boolean[6];
         for (int k = 0; k < extreme.length; k++) extreme[k] = a.tweaks.prefs.getBoolean("extreme_" + k, k != 5);
-        float max = a.maxHz();
         a.checkup(() -> a.job(() -> {
             Boost boost = new Boost(a);
             boolean ok;
             if (i == EXTREME) {
-                ok = Boost.EXTREME.equals(boost.active()) || boost.extreme(extreme, max);
+                ok = Boost.EXTREME.equals(boost.active()) || boost.extreme(extreme);
             } else {
                 // Os outros testes não podem levar vantagem de um modo ligado.
                 ok = boost.restore();

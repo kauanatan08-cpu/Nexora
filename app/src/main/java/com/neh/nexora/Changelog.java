@@ -6,22 +6,19 @@ package com.neh.nexora;
  * do app/build.gradle. Cada item é {título, explicação}.
  */
 final class Changelog {
-    static final String VERSION = "3.0.0";
+    static final String VERSION = "3.1.0";
 
     static final String[][] NOTES = {
-            {"Modo Extremo", "Congela os outros apps, põe a tela em 480p e desliga o que sobra. "
-                    + "O botão Descongelar volta tudo. Fica na aba Fortnite."},
-            {"Modo Competição", "Pausa só os apps que você marcar, fixa o Hz no máximo e liga o Não perturbe."},
-            {"Laboratório da Luli", "Teste 50%, 70%, 85% e o Extremo. Ela compara o que mediu e diz qual ganhou."},
-            {"Check-up antes da partida", "A Luli avisa se o celular já está quente, carregando ou com pouca memória."},
-            {"Alerta de calor", "Aviso na tela aos 40° e 42° de bateria."},
-            {"Ping no monitor", "Mostra o ping da sua internet (não o do servidor do jogo)."},
-            {"Gráfico ao vivo", "O FPS do último minuto dentro da boca da Luli."},
-            {"Gasto de bateria", "Cada partida agora mostra quanto de bateria levou."},
-            {"Atalho do Shizuku", "Um botão no painel de notificações para religar. Adicione em Ajustes."}};
+            {"Fale com a Luli", "Um chat na tela Início: travamento, calor, memória, resolução e ajustes, "
+                    + "usando o que foi medido no seu aparelho."},
+            {"Luli no jogo", "Toque nela e peça ajuda. Dá para baixar a resolução sem fechar o jogo."},
+            {"IA no celular (opcional)", "Baixe o Gemma 3 1B e escolha em Ajustes para ela conversar."},
+            {"Performance mais leve", "Agora é 30 FPS, resolução interna 30% e sem performance fixa."},
+            {"Menos calor", "Os modos põem a tela em 60 Hz e a Luli fica parada durante o jogo."}};
 
     /** Versões anteriores: {versão, resumo}. */
     static final String[][] HISTORY = {
+            {"3.0", "Modos Competição e Extremo, Laboratório, check-up, ping e alerta de calor."},
             {"2.6", "Luli ganhou nome, tamanho livre e o cartão de resultado com nota."},
             {"2.5", "A mascote no monitor, que abre a boca e vira o menu e sente o calor."},
             {"2.4", "Botão para religar a depuração e iniciar o Shizuku."},
