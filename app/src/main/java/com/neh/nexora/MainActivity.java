@@ -137,11 +137,7 @@ public class MainActivity extends Activity {
         if (chat != null) chat.dismiss();
     }
 
-    @Override
-    @SuppressWarnings("deprecation")
-    protected void onActivityResult(int request, int result, Intent data) {
-        super.onActivityResult(request, result, data);
-        if (request != PICK_MODEL || result != RESULT_OK || data == null || data.getData() == null) return;
+    private void installModel(Intent data) {
         android.net.Uri uri = data.getData();
         toast("Copiando o modelo, espere…");
         java.io.File target = LuliAi.model(this);
@@ -1140,6 +1136,10 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (request == PICK_MODEL && result == RESULT_OK && data != null && data.getData() != null) {
+            installModel(data);
+            return;
+        }
         if (request != PICK || result != RESULT_OK || data == null || data.getData() == null) return;
         android.net.Uri uri = data.getData();
         job(() -> Wall.save(this, uri), ok -> {
