@@ -180,7 +180,7 @@ final class Tweaks {
         return ok;
     }
 
-    private boolean fixedPerformance(boolean on) {
+    boolean fixedPerformance(boolean on) {
         if (!on && !prefs.getBoolean("fixed_on", false)) return true;
         boolean ok = sh("cmd power set-fixed-performance-mode-enabled " + on).ok();
         if (ok) prefs.edit().putBoolean("fixed_on", on).apply();
